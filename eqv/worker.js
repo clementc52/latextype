@@ -1,7 +1,12 @@
 // eqv-1 worker: the expensive tier (T3), see t3.js. Reports {mj, geom}; eqv.js accepts only when both are true.
 // Messages in:  {type:'init'} | {type:'prep', target} | {id, input, target}
 // Messages out: {type:'ready', ms, version} | {id, mj, geom, error, ms}
-importScripts('../canon.js', 'adapt.js', 'geom.js', 't3.js', 'mj/engine.js');
+importScripts('../canon.js', 'adapt.js', 'geom.js', 't3.js');
+// a copy without the MathJax bundle (eqv/mj/) has no slow tier: the worker says so and the game treats every
+// answer that would need it as not confirmed
+let missing = null; try { importScripts('mj/engine.js') } catch (err){ missing = 'MathJax bundle not available' }
+if (missing) self.onmessage = e => self.postMessage(e.data && e.data.type === 'init' ? {type: 'ready', error: missing} : {id: e.data && e.data.id, error: missing});
+else {
 const M = self.MJEngine;
 // dynamic font ranges load on first use from mj/font/<name>.js (same origin, fixed folder, name reduced to [\w-])
 M.init(name => { const f = String(name).split('/').pop().replace(/\.js$/, '').replace(/[^\w-]/g, ''); importScripts('mj/font/' + f + '.js'); return Promise.resolve() });
@@ -17,3 +22,4 @@ self.onmessage = async e => {
   try { const r = await T3.compare(m.input, m.target); self.postMessage({id: m.id, mj: r.mj, geom: r.geom, ms: performance.now() - t0}) }
   catch (err){ self.postMessage({id: m.id, error: String(err && err.message || err), ms: performance.now() - t0}) }
 };
+}
