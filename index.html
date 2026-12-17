@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>\LaTeX\text{type}</title>
+<meta name="claude:search" content="LaTeX typing game with a black and grey terminal look. Each round shows a rendered equation from a real arXiv paper, mostly from proofs, with its citation; the player types LaTeX that draws the same. Practice, timed compete, survival, private multiplayer rooms (timed and contest) and a learning mode that fills in the source, click-a-piece hints, adaptive difficulty and shareable results. Like a typing test for math notation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;800&display=swap">
+<link rel="stylesheet" href="kx/katex.min.css">
+<style>
+:root{color-scheme:dark;--bg:#0a0a0b;--panel:#121214;--line:#232327;--dim:#80838a;--mid:#a6a9b0;--ink:#e2e3e6;--faint:#55585e;--hi:#ffffff;--err:#d65a4f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;overflow-x:clip;
+}
+body.scan{background-image:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.012) 3px 4px)}
+a{color:var(--mid)}a:hover{color:var(--hi)}
+button:disabled{opacity:.45;cursor:default}
+button{font:inherit;color:var(--mid);background:none;border:1px solid var(--line);border-radius:4px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:hover{color:var(--hi);border-color:var(--dim)}
+button:focus-visible,a:focus-visible{outline:1px solid var(--hi);outline-offset:2px}
+button.on{color:var(--bg);background:var(--ink);border-color:var(--ink)}
+kbd{font:inherit;font-size:12px;color:var(--mid);border:1px solid var(--line);border-radius:3px;padding:0 5px;margin-left:6px}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 20px 40px;display:flex;flex-direction:column;min-height:100%;gap:22px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
+.logo{font-weight:800;font-size:22px;color:var(--hi);letter-spacing:-.5px;margin:0}
+.logo span{color:var(--dim);font-weight:300}
+.opts{display:flex;flex-wrap:wrap;gap:12px 26px;width:100%;font-size:13px}
+.seg{display:flex;flex-direction:column;gap:5px}
+.seg .lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mid)}
+#g-field{background:var(--bg);color:var(--mid);border:1px solid var(--line);font:inherit;font-size:13px;padding:10px 8px;min-height:44px;border-radius:4px;max-width:280px}
+.btns{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.btns button{flex:1 1 auto;border:0;border-radius:0;background:var(--bg);color:var(--mid);min-height:38px;padding:6px 13px;font-size:13px}
+.btns button:hover{color:var(--hi);background:#1c1c20}
+.btns button.on{background:var(--ink);color:var(--bg);font-weight:600}
+.btns button:focus-visible{outline:2px solid var(--hi);outline-offset:-3px;z-index:1}
+.grp{display:flex;gap:4px;align-items:center}
+.grp button{border:0;padding:8px 10px;min-height:38px;color:var(--mid)}
+.grp button.on{background:none;color:var(--hi);box-shadow:inset 0 -2px var(--hi)}
+.grp button:disabled{cursor:default}
+.linkbtn{border:0;padding:0 2px;min-height:24px;font-size:12px;color:var(--dim);text-decoration:underline dotted}
+.stats{display:flex;flex-wrap:wrap;gap:8px 34px;color:var(--dim);font-size:13px}
+.stats b{display:block;font-size:30px;line-height:1.05;color:var(--ink);font-weight:600}
+.bar{height:2px;background:var(--line);position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--mid);width:0;transition:width .3s}
+main{flex:1;display:flex;flex-direction:column;gap:22px;justify-content:center}
+body.view-browser main,body.view-lobby main{justify-content:flex-start;gap:10px}
+.stage{position:relative;min-height:clamp(150px,30vh,300px);display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:30px 18px;overflow:hidden}
+.stage .tag{position:absolute;top:10px;left:14px;font-size:12px;color:var(--dim)}
+.stage .num{position:absolute;top:10px;right:14px;font-size:12px;color:var(--dim)}
+#eq{font-size:clamp(20px,3.4vw,34px);color:var(--hi);max-width:100%;overflow-x:auto;overflow-y:hidden;padding:6px 0;text-align:center;scrollbar-width:none}
+#eq::-webkit-scrollbar{display:none}
+.sbar{position:absolute;left:18px;right:18px;bottom:10px;display:flex;align-items:center;gap:10px;font-size:11px;color:var(--mid)}
+.sbar .tr2{flex:1;height:3px;background:var(--line);position:relative;border-radius:2px}
+.sbar .tr2 i{position:absolute;top:0;bottom:0;background:var(--mid);border-radius:2px}
+.stage.cdn #num{color:var(--hi)}
+.stage.late #num{color:var(--err)}
+/* survival time warnings: one small shake at 30% of the limit left; a restrained red edge and a second shake at 10% */
+@keyframes shk{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}50%{transform:translateX(3px)}75%{transform:translateX(-1px)}}
+.stage.shk{animation:shk .28s ease-in-out 1}.stage.crit{border-color:var(--err)}
+.stage.flash{animation:fl .35s}
+@keyframes fl{from{box-shadow:inset 0 0 0 1px var(--hi)}to{box-shadow:inset 0 0 0 1px transparent}}
+.stage.skipped #eq{opacity:.35}
+#src{font-size:clamp(16px,2.1vw,22px);line-height:1.8;word-break:break-all;cursor:text;min-height:2em;padding:4px 2px;white-space:pre-wrap}
+#src span{color:var(--dim)}
+#src .ok{color:var(--ink)}
+#src .hn{color:var(--mid);text-decoration:underline dotted var(--dim)}
+#src .cur{position:relative}
+#src .cur::before{content:"";position:absolute;left:-1px;top:.2em;bottom:.2em;width:2px;background:var(--hi);animation:bl 1s steps(1) infinite}
+#src.idle .cur::before{background:var(--dim)}
+#src .bad{color:var(--err);background:rgba(214,90,79,.14)}
+#src .hid{color:transparent;box-shadow:inset 0 -1px var(--mid)}
+#src .lk{background:rgba(255,255,255,.13)}
+#src .hid.ok{color:var(--ink);box-shadow:none}
+@keyframes bl{50%{opacity:0}}
+.blind{display:none;gap:10px;flex-direction:column}
+.blind.show{display:flex}
+#inp{width:100%;font:inherit;font-size:18px;background:var(--panel);color:var(--hi);border:1px solid var(--line);border-radius:4px;padding:12px 14px;min-height:52px;resize:none;outline:none}
+#inp:focus{border-color:var(--dim)}
+.prev{display:flex;gap:14px;align-items:center;min-height:40px;color:var(--dim);font-size:13px;overflow-x:auto}
+#pv{color:var(--mid);font-size:18px}
+#hintline{color:var(--mid);font-size:15px;word-break:break-all;min-height:1.5em}
+#hintline em{color:var(--dim);font-style:normal}
+#ghost{position:fixed;left:-9999px;top:0;font-size:40px;visibility:hidden;white-space:nowrap}
+#ghost>div{display:inline-block;padding:20px}
+body.m-learn #inp{position:absolute;opacity:0;width:1px;height:1px;left:0;top:0;padding:0;border:0;resize:none}
+body.m-learn #blindbox .prev{display:none}
+body:not(.m-learn) #copybox{display:none}
+#src .gh{color:var(--dim)}
+#src .gh.hid{color:transparent;box-shadow:inset 0 -1px var(--mid)}
+#src .pend{color:var(--mid);text-decoration:underline dotted var(--mid)}
+#src .sel{background:rgba(255,255,255,.18)}
+#src .caret{position:relative;display:inline-block;width:0}
+#src .caret::before{content:"";position:absolute;left:-1px;top:-.95em;height:1.15em;width:2px;background:var(--hi);animation:bl 1s steps(1) infinite}
+#src.idle .caret::before{background:var(--dim);animation:none}
+#inp{resize:none;overflow:hidden}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ctl .sp{flex:1}
+.cite{border-left:2px solid var(--line);padding:2px 0 2px 14px;color:var(--mid);font-size:13px}
+.cite .t{color:var(--ink);font-size:14px;text-decoration:none}
+.cite .t:hover{text-decoration:underline}
+.cite .k{color:var(--dim)}
+.how{color:var(--mid);font-size:13px;max-width:80ch}.how summary{cursor:pointer;color:var(--mid);min-height:32px}.how ul{padding-left:20px;margin:6px 0}.how li{margin:3px 0}
+.learn{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mid);min-height:3em}
+.learn code{font:inherit;color:var(--hi)}
+.learn .k{color:var(--dim)}
+.stage.ln [data-h]{cursor:pointer}
+.stage [data-h].lk{background:rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(255,255,255,.28);border-radius:2px}
+.lb{font-size:13px;color:var(--mid);display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.lb .k{color:var(--dim)}
+.msg{color:var(--dim);font-size:13px;min-height:1.5em}
+#r-list{max-height:40vh;overflow:auto;margin:6px 0}
+.over{position:fixed;inset:0;background:rgba(5,5,6,.92);display:none;place-items:center;padding:20px;z-index:5;overflow:auto}
+.over.show{display:grid}
+.card{max-width:760px;width:100%;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:26px}
+.card h2{margin:0 0 4px;color:var(--hi);font-size:30px;line-height:1.05}
+.card .stats b{font-size:44px}
+.card ol{padding-left:22px;color:var(--mid);font-size:13px;max-height:34vh;overflow:auto}
+.card li{margin:6px 0}
+.card li .s{color:var(--dim)}
+.mp{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mid)}
+.mprow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.mprow input{font:inherit;font-size:16px;background:var(--panel);color:var(--hi);border:1px solid var(--line);border-radius:4px;padding:9px 12px;min-height:44px;outline:none;width:15em}
+.mprow #mp-joincode{width:8em;text-transform:uppercase;letter-spacing:2px}
+.mprow input:focus{border-color:var(--dim)}
+.mprow b{color:var(--hi);letter-spacing:2px}
+.mprow .sp{flex:1}.k{color:var(--dim)}
+.browse{flex-basis:100%;display:flex;flex-direction:column;gap:4px;margin-top:6px}.browse .br{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border-top:1px solid var(--line);padding-top:4px}.browse .br button{min-height:34px;padding:4px 12px}
+.rk{color:var(--ink);margin-top:4px}
+.players{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim)}
+.opp{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--dim);margin-top:-12px}
+.op{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto;gap:10px;align-items:center}
+.op .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mid)}
+.ct{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr));gap:6px;margin-top:-8px}
+.ct button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:6px 10px;min-height:0;font-size:12px;color:var(--dim)}
+.ct button b{color:var(--mid);letter-spacing:1px;font-weight:normal}.ct button.on{border-color:var(--dim)}.ct button.on b{color:var(--hi)}
+.ct button .rw{color:var(--mid)}.ct button.done{opacity:.55}
+.tr{height:2px;background:var(--line);position:relative}.tr i{position:absolute;inset:0 auto 0 0;background:var(--dim)}
+.stage.hm [data-h]{cursor:pointer}
+.stage.hm [data-h].hl{background:rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(255,255,255,.3);border-radius:2px}
+.stage [data-h].rv{text-decoration:underline dotted var(--dim)}
+.stage.cd #eq{opacity:.25}
+.tip{position:absolute;z-index:2;max-width:min(560px,90%);display:flex;flex-direction:column;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:12px;color:var(--dim);pointer-events:none}
+.tip code{font:inherit;font-size:15px;color:var(--hi);word-break:break-all}
+#hintline code{font:inherit;color:var(--ink)}
+.rmp{font-size:13px;color:var(--mid);display:flex;flex-direction:column;gap:2px}
+#sharebox,#pf-fb{width:100%;font:inherit;font-size:13px;background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-top:10px}
+#shareimg{width:100%;margin-top:10px;border:1px solid var(--line)}
+.card .ctl{margin-top:10px}
+footer{color:var(--dim);font-size:12px;display:flex;flex-wrap:wrap;gap:6px 20px}
+.load{color:var(--dim)}
+@media(max-width:600px){.seg{flex-basis:100%}.btns{display:grid;grid-template-columns:repeat(3,1fr)}#g-n,#g-time{grid-template-columns:repeat(4,1fr)}.btns button{padding:6px 4px}.stats{gap:6px 20px}.stats b{font-size:22px}.wrap{padding:14px 12px 30px}.stage{padding:30px 10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* views: one screen at a time (play, configuration, room browser, lobby, race) */
+body.view-browser .stats,body.view-browser .bar,body.view-browser .stage,body.view-browser #copybox,body.view-browser #blindbox,body.view-browser main>.ctl,body.view-browser .cite,body.view-browser main>.how,
+body.view-lobby .stats,body.view-lobby .bar,body.view-lobby .stage,body.view-lobby #copybox,body.view-lobby #blindbox,body.view-lobby main>.ctl,body.view-lobby .cite,body.view-lobby main>.how{display:none!important}
+body.view-config #copybox,body.view-config #blindbox,body.view-config .cite{display:none!important}
+body:not(.view-config) #b-start{display:none}
+body.view-config #b-hint,body.view-config #b-skip,body.view-config #b-new{display:none}
+.tcr{margin:2px 0 4px}.tcr b{font-size:22px;color:var(--hi);font-weight:500}
+#r-tcr{color:var(--hi)}
+.cfgmsg{font-size:15px;color:var(--mid);text-align:center;display:flex;flex-direction:column;gap:8px}
+.ident{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:4px}
+body.standalone #mp-out > :not(.mph):not(.mpx):not(.ident), body.standalone #mp-out .mpx:not(#mp-off), body.standalone #mp-chname{display:none}
+.mph{font-size:15px;font-weight:400;color:var(--hi);letter-spacing:.08em;margin:6px 0 0}
+.mpx{margin:0 0 6px}
+button.primary{color:var(--hi);border-color:var(--mid);min-width:12em}
+.cfgp{display:flex;flex-direction:column;gap:6px;border-left:1px solid var(--line);padding:4px 0 8px 12px}
+.cfgp details summary,#mp-filt summary{cursor:pointer;color:var(--dim);padding:6px 0}
+#mp-filt .fbody{display:flex;flex-wrap:wrap;gap:4px 16px}
+.err{color:var(--ink);font-size:13px}
+.err:not(:empty)::before{content:"! ";color:var(--hi)}
+.brh{margin-top:10px}
+:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+button:focus{outline:none}button:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+input:focus,textarea:focus,select:focus{border-color:var(--hi)!important}
+summary:focus-visible{outline:2px solid var(--hi)}
+
+.ident .av,.slot .av{font-size:26px;color:var(--hi);min-width:34px;text-align:center}
+.filt{margin-top:14px}
+table.rooms{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+table.rooms th{color:var(--dim);font-weight:400;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+table.rooms td{padding:6px 8px;border-bottom:1px solid var(--line);color:var(--ink)}
+table.rooms button{min-height:32px;padding:4px 10px}
+.empty{padding:18px 0}
+.sets{margin:10px 0}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:10px 0}
+.slot{border:1px solid var(--line);border-radius:4px;padding:10px 6px;text-align:center;display:flex;flex-direction:column;gap:4px;background:var(--panel)}
+.slot.me{border-color:var(--dim)}
+.slot.empty{border-style:dashed;background:none;color:var(--dim)}
+.slot .nm{font-size:13px;word-break:break-all}
+.slot .k{font-size:11px}
+.charts{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:8px}
+.chart{margin:0;font-size:12px;color:var(--mid)}
+.chart svg{display:block;max-width:100%;height:auto}
+.chart .ax{stroke:var(--line)}.chart .tl{fill:var(--dim);font-size:9px;font-family:inherit}
+.chart .pt{fill:var(--ink)}.chart .rg{fill:none;stroke:var(--ink);stroke-width:1}.chart .xx{stroke:var(--dim);stroke-width:1.2}
+.chart .ln{fill:none;stroke:var(--dim);stroke-width:1}.chart .dg{stroke:var(--line);stroke-dasharray:3 3}.chart .bd{fill:rgba(255,255,255,.06);stroke:none}
+.legend{font-size:11px;margin-top:6px}
+.ident input{font:inherit;font-size:16px;background:var(--panel);color:var(--hi);border:1px solid var(--line);border-radius:4px;padding:9px 12px;min-height:44px;outline:none;width:15em}
+.confirm{position:fixed;inset:auto 0 24px 0;display:grid;place-items:center;z-index:6;padding:0 16px}
+.confirm .card{max-width:520px;border-color:var(--dim)}
+.confirm .k{color:var(--dim);font-size:12px;margin-top:8px}
+@media(max-width:700px){table.rooms thead{display:none}table.rooms td{display:inline-block;border:0;padding:2px 6px}table.rooms tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header>
+  <h1 class="logo">\LaTeX\text{type}<span>_</span></h1>
+  <nav class="opts" aria-label="settings">
+   <div class="seg" id="w-mode"><span class="lbl" id="l-mode">mode</span><div class="btns" id="g-mode" role="group" aria-labelledby="l-mode"><button data-v="practice" class="on">practice</button><button data-v="compete">compete</button><button data-v="survival">survival</button><button data-v="multi">multiplayer</button><button data-v="learn">learn</button></div></div>
+   <div class="seg" id="w-len"><span class="lbl" id="l-len">difficulty</span><div class="btns" id="g-len" role="group" aria-labelledby="l-len"><button data-v="adaptive">adaptive</button><button data-v="any" class="on">mixed</button><button data-v="easy">easy</button><button data-v="medium">medium</button><button data-v="hard">hard</button><button data-v="brutal">brutal</button></div></div>
+   <div class="seg" id="w-n"><span class="lbl" id="l-n">length</span><div class="btns" id="g-n" role="group" aria-labelledby="l-n"><button data-v="10" class="on">10</button><button data-v="25">25</button><button data-v="50">50</button><button data-v="0">endless</button></div></div>
+   <div class="seg" id="w-time" hidden><span class="lbl" id="l-time">duration</span><div class="btns" id="g-time" role="group" aria-labelledby="l-time"><button data-v="30">30s</button><button data-v="60" class="on">60s</button><button data-v="120">2m</button><button data-v="300">5m</button></div></div>
+   <div class="seg" id="w-sfmt" hidden><span class="lbl" id="l-sfmt">run</span><div class="btns" id="g-sfmt" role="group" aria-labelledby="l-sfmt"><button data-v="standard" class="on">casual</button><button data-v="personal">personal timing</button><button data-v="rated">rated</button></div></div>
+   <div class="seg" id="w-field" hidden><span class="lbl" id="l-field">field</span><select id="g-field" aria-labelledby="l-field"></select></div>
+  </nav>
+ </header>
+
+ <div class="stats" id="stats">
+  <div>points<b id="s-pts">0</b></div>
+  <div>performance<b id="s-rat">–</b></div>
+  <div>wpm<b id="s-wpm">0</b></div>
+  <div>acc<b id="s-acc">100%</b></div>
+  <div>done<b id="s-done">0</b></div>
+  <div>streak<b id="s-str">0</b></div>
+  <div id="st-life" hidden>mistakes<b id="s-life">0/3</b></div>
+  <div><span id="l-best">best round</span><b id="s-best">–</b></div>
+ </div>
+ <div class="bar"><i id="prog"></i></div>
+ <div class="opp" id="opp" hidden></div>
+ <div class="ct" id="ct" hidden role="group" aria-label="contest problems"></div>
+
+ <main>
+  <div class="mp" id="mp" hidden>
+   <div id="mp-out">
+    <div class="ident"><span class="av" id="mp-ava" aria-hidden="true"></span><b id="mp-me"></b><span class="k" id="mp-status">guest</span>
+     <button id="mp-chname" class="linkbtn" aria-expanded="false" aria-controls="mp-namebox">change name</button><span class="k" id="mp-rel"></span>
+     <div id="mp-namebox" class="mprow" hidden><input id="mp-name" maxlength="24" placeholder="" autocomplete="off" spellcheck="false" aria-label="username"><button id="mp-namedone">save</button><button id="mp-regen" class="linkbtn">new guest name</button></div></div>
+    <h2 class="mph">multiplayer</h2>
+    <p class="k mpx">Race other people on the same equations. Rooms are unofficial: each browser computes its own results.</p>
+    <p class="k mpx" id="mp-off" hidden>Live rooms are not available on this copy of the game, because it has no room service. Practice, compete, survival and learn work as usual.</p>
+    <div class="mprow"><button id="mp-new" class="primary" aria-expanded="false" aria-controls="mp-cfgpanel">create room</button></div>
+    <div id="mp-cfgpanel" class="cfgp" hidden>
+     <div class="mprow"><input id="mp-rname" maxlength="32" placeholder="room name (optional)" autocomplete="off" spellcheck="false" aria-label="room name"></div>
+     <div class="grp" id="nc-rules" role="group" aria-label="rules"><span>rules</span><button data-v="casual" class="on">casual</button><button data-v="ranked">ranked</button></div>
+     <div class="grp" id="nc-fmt" role="group" aria-label="format"><span>format</span><button data-v="timed" class="on">timed</button><button data-v="contest">contest</button></div>
+     <div id="nc-casual">
+      <div class="grp" id="nc-vis" role="group" aria-label="visibility"><span>visibility</span><button data-v="public" class="on">public</button><button data-v="private">private</button></div>
+      <div class="grp" id="nc-cap" role="group" aria-label="players"><span>players</span><button data-v="2">2</button><button data-v="4">4</button><button data-v="8" class="on">8</button><button data-v="16">16</button><button data-v="30">30</button></div>
+      <div class="grp" id="nc-diff" role="group" aria-label="difficulty"><span>difficulty</span><button data-v="any" class="on">mixed</button><button data-v="easy">easy</button><button data-v="medium">medium</button><button data-v="hard">hard</button><button data-v="brutal">brutal</button></div>
+      <div class="grp" id="nc-time" role="group" aria-label="duration"><span>duration</span><button data-v="60">1 min</button><button data-v="120" class="on">2 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button><button data-v="1200">20 min</button></div>
+      <div class="grp" id="nc-np" role="group" aria-label="problems" hidden><span>problems</span><button data-v="3">3</button><button data-v="5" class="on">5</button><button data-v="8">8</button><button data-v="12">12</button></div>
+      <details id="nc-adv"><summary>more settings</summary>
+       <div class="grp" id="nc-hints" role="group" aria-label="hints"><span>hints</span><button data-v="on" class="on">on</button><button data-v="off">off</button></div></details></div>
+     <div class="k" id="nc-ranked" hidden></div>
+     <div class="mprow"><button id="mp-create" class="primary">create room</button><button id="mp-cancel" class="linkbtn">back</button></div></div>
+    <div class="mprow joinrow"><label for="mp-joincode" class="k">join a friend</label><input id="mp-joincode" maxlength="9" placeholder="room code" autocomplete="off" spellcheck="false" aria-describedby="mp-codeerr"><button id="mp-join">join</button><span class="err" id="mp-codeerr" role="alert"></span></div>
+    <div class="mprow brh"><span class="k">public rooms</span><details id="mp-filt"><summary>filters</summary><div class="fbody">
+     <div class="grp" id="mf-diff" role="group" aria-label="difficulty filter"><span>difficulty</span><button data-v="all" class="on">all</button><button data-v="any">mixed</button><button data-v="easy">easy</button><button data-v="medium">medium</button><button data-v="hard">hard</button><button data-v="brutal">brutal</button></div>
+     <div class="grp" id="mf-fmt" role="group" aria-label="format filter"><span>format</span><button data-v="all" class="on">all</button><button data-v="timed">timed</button><button data-v="contest">contest</button></div>
+     <div class="grp" id="mf-slots" role="group" aria-label="slots filter"><span>slots</span><button data-v="any" class="on">any</button><button data-v="open">open</button></div>
+     <div class="grp" id="mf-rules" role="group" aria-label="rules filter"><span>rules</span><button data-v="all" class="on">all</button><button data-v="casual">casual</button><button data-v="ranked">ranked</button></div></div></details></div>
+    <div class="browse" id="mp-browse"></div></div>
+   <div id="mp-lobby" hidden>
+    <div class="mprow"><b id="mp-rn"></b><span class="k" id="mp-vis"></span><span>code <b id="mp-code"></b></span><button id="mp-copycode">copy code</button><button id="mp-copylink">copy link</button><span class="sp"></span><button id="mp-leave">leave</button></div>
+    <div class="mprow sets">
+     <div class="grp" id="mp-rules"><span>rules</span><button data-v="casual">casual</button><button data-v="ranked">ranked</button></div>
+     <div class="grp" id="mp-diff"><span>difficulty</span><button data-v="any">mixed</button><button data-v="easy">easy</button><button data-v="medium">medium</button><button data-v="hard">hard</button><button data-v="brutal">brutal</button></div>
+     <div class="grp" id="mp-fmt"><span>format</span><button data-v="timed">timed</button><button data-v="contest">contest</button></div>
+     <div class="grp" id="mp-n"><span>length</span><button data-v="10">10</button><button data-v="25">25</button><button data-v="50">50</button></div>
+     <div class="grp" id="mp-time"><span>duration</span><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button><button data-v="1200">20 min</button></div>
+     <div class="grp" id="mp-np"><span>problems</span><button data-v="3">3</button><button data-v="5">5</button><button data-v="8">8</button><button data-v="12">12</button></div>
+     <div class="grp" id="mp-hints"><span>hints</span><button data-v="on">on</button><button data-v="off">off</button></div>
+     <div class="grp" id="mp-cap"><span>players</span><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button><button data-v="16">16</button><button data-v="30">30</button></div>
+     <span class="k" id="mp-rk" hidden></span></div>
+    <div class="slots" id="mp-slots"></div>
+    <div class="k" id="mp-specs"></div>
+    <div class="mprow"><button id="mp-ready">ready?</button><button id="mp-spec" class="linkbtn">watch instead</button><button id="mp-start" class="on">start match</button><span class="k" id="mp-wait"></span></div>
+    <div class="lb" id="mp-last"></div></div>
+   <div class="msg" id="mp-msg" aria-live="polite"></div>
+  </div>
+  <div class="stage" id="stage">
+   <span class="tag" id="tag">loading</span><span class="num" id="num"></span>
+   <div id="eq" tabindex="-1"><span class="load" id="loadmsg">loading equation bank…</span></div>
+   <div class="tip" id="tip" hidden role="status"></div>
+   <div class="sbar" id="eqbar" hidden aria-hidden="true"><span>scroll</span><span class="tr2"><i id="eqthumb"></i></span><span>wide equation</span></div>
+  </div>
+
+  <div id="copybox">
+   <div id="src" class="idle" aria-label="LaTeX source to fill in: grey is still to type"></div>
+   <div class="learn" id="learn" hidden aria-live="polite"><span id="ln-exp"></span><span class="k" id="ln-mast"></span></div>
+  </div>
+  <div class="blind" id="blindbox">
+   <textarea id="inp" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="type the LaTeX for this equation"></textarea>
+   <div class="prev"><span>preview</span><span id="pv"></span></div>
+   <div id="hintline"></div>
+  </div>
+  <div id="ghost" aria-hidden="true"><div id="gT"></div><div id="gU"></div></div>
+
+  <div class="ctl">
+   <button id="b-hint">hint<kbd>tab</kbd></button>
+   <button id="b-skip">skip<kbd>esc</kbd></button>
+   <button id="b-new">restart<kbd>ctrl ↵</kbd></button>
+   <button id="b-start" class="on">start<kbd>↵</kbd></button>
+   <button id="b-concede" hidden>concede</button>
+   <span class="sp"></span>
+   <button class="linkbtn" id="b-report" hidden>my answer was right: report it</button>
+   <span class="msg" id="msg"></span>
+  </div>
+
+  <div class="cite" id="cite"></div>
+  <details class="how"><summary>rules</summary><ul>
+   <li>Type LaTeX that draws the same as the equation shown. Equivalent forms count (\text or \mathrm, \le or \leq, and so on).</li>
+   <li>Harder equations are worth more. Speed and accuracy both matter.</li>
+   <li>A hint shows part of the source and lowers that equation's credit. The exact cost shows before you reveal anything.</li>
+   <li>Skipping costs points and ends your streak. Solving in a row without hints builds a small streak bonus.</li>
+   <li>Compete is timed and ranked: no pasting. Survival gives each equation its own time limit that tightens as you go. Three mistakes are allowed and the fourth ends the run; skips and timeouts are mistakes, and hints are off.</li>
+   <li>Copy is a speed test on the visible source. Learn links each piece of the source to the math and hides commands once you know them.</li>
+   <li>Scores are computed in your browser, so they are not verified.</li>
+  </ul></details>
+ </main>
+
+ <footer>
+  <span id="bank">equation bank: loading</span>
+  <button class="linkbtn" id="b-scan">scanlines: off</button>
+  <button class="linkbtn" id="b-prof">profile &amp; data</button>
+  <span>source: LaTeX sources of arXiv papers (mostly proofs) via export.arxiv.org, plus abstract math from the arXiv metadata dataset. Every equation links to its paper. Thank you to arXiv for use of its open access interoperability.</span>
+ </footer>
+</div>
+
+<div class="confirm" id="confirm" role="alertdialog" aria-modal="false" aria-labelledby="cf-text" hidden><div class="card"><div id="cf-text"></div><div class="ctl"><button id="cf-no" class="on">keep playing</button><button id="cf-ok">leave</button></div><div class="k">the clock keeps running while this is open</div></div></div>
+
+<div class="over" id="over" role="dialog" aria-modal="true">
+ <div class="card">
+  <h2 id="r-title">round complete</h2>
+  <div class="msg" id="r-sub"></div>
+  <div class="msg" id="r-tcr" hidden></div>
+  <div class="stats" style="margin:18px 0">
+   <div>points<b id="r-pts">0</b></div><div>performance<b id="r-rat">0</b></div><div>wpm<b id="r-wpm">0</b></div><div>acc<b id="r-acc">0</b></div><div>solved<b id="r-sol">0</b></div><div id="rw-hint">hints<b id="r-hint">0</b></div><div id="rw-skip">skipped<b id="r-skip">0</b></div>
+  </div>
+  <div class="rmp" id="r-mp"></div>
+  <div class="lb" id="r-lb" hidden></div>
+  <details class="how" id="r-an"><summary>analysis</summary><div id="r-an-body"></div></details>
+  <details class="how" id="r-hist"><summary>expression history</summary><ol id="r-list"></ol></details>
+  <div class="ctl"><button id="r-again" class="on">next round<kbd>↵</kbd></button><button id="r-menu">change settings</button><button id="r-share">share results</button></div>
+  <div class="ctl" id="sharerow" hidden><button id="sh-text">copy text</button><button id="sh-png">save image</button><button id="sh-chal">copy challenge link</button><button id="sh-inv">copy room invite</button><button id="sh-native">share…</button></div>
+  <textarea id="sharebox" hidden readonly rows="6"></textarea><img id="shareimg" hidden alt="results card">
+ </div>
+</div>
+
+<div class="over" id="prof" role="dialog" aria-modal="true" aria-labelledby="pf-title">
+ <div class="card">
+  <h2 id="pf-title">profile &amp; data</h2>
+  <div class="msg" id="pf-sub"></div>
+  <div class="lb" id="pf-body"></div>
+  <details class="how" id="pf-priv"><summary>privacy</summary><ul>
+   <li>No account, email or password is needed. You are known here only by a random id from the app you are using and the username you choose.</li>
+   <li>Stored in this browser: your settings, bests, round history, skill level, mastery and reports. Nothing leaves the browser unless listed below.</li>
+   <li>Stored with this game, readable by everyone who can open it: your username, best survival run, and unofficial ranked rating with its match record. Answers you report or feedback you send are readable only by the game's owner.</li>
+   <li>Multiplayer rooms share your username, progress and scores with the other players in the room while you are in it. Room codes are not secret from people you give them to.</li>
+   <li>No analytics, trackers or ads. The page loads its font from Google Fonts and its maths renderer from cdnjs, which see your IP address as any website would.</li>
+   <li>"delete my data" below removes everything above that this game stores for you, here and on the shared boards.</li>
+  </ul></details>
+  <details class="how" id="pf-src"><summary>equation sources &amp; licences</summary><div id="pf-src-body"></div></details>
+  <label class="k" for="pf-fb" style="display:block;margin-top:14px;color:var(--dim);font-size:13px">feedback or a bug (sent to the game's owner, no personal details needed)</label>
+  <textarea id="pf-fb" rows="3" maxlength="1000"></textarea>
+  <div class="ctl"><button id="pf-send">send feedback</button><button id="pf-del">delete my data</button><button id="pf-close" class="on">close<kbd>esc</kbd></button></div>
+  <div class="msg" id="pf-msg" aria-live="polite"></div>
+ </div>
+</div>
+
+<script src="kx/katex.min.js"></script>
+<script src="tex.js"></script>
+<script src="canon.js"></script>
+<script src="fsm.js"></script>
+<script src="clock.js"></script>
+<script src="ident.js"></script>
+<script src="match.js"></script>
+<script src="calib.js"></script>
+<script src="glicko2.js"></script>
+<script src="tcr.js"></script>
+<script src="rated.js"></script>
+<script src="align.js"></script>
+<script src="contest.js"></script>
+<script src="plrate.js"></script>
+<script src="editor.js"></script>
+<script>window.LTX_STANDALONE = 1</script>
+<script src="app.js"></script>
+</body>
+</html>
