@@ -12,5 +12,6 @@ const OUT = process.argv[2] || __dirname + '/../../eqv/mj';
     await esbuild.build({entryPoints: [dyn + '/' + f], bundle: true, format: 'iife', platform: 'browser', minify: true, outfile: OUT + '/font/' + f, plugins: [baseFont], target: 'es2019', legalComments: 'none'});
     n++;
   }
+  fs.copyFileSync(require.resolve('@mathjax/src/package.json').replace('package.json', 'LICENSE'), OUT + '/MATHJAX-LICENSE');
   console.log('engine', fs.statSync(OUT + '/engine.js').size, 'font files', n);
 })();
