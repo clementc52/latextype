@@ -1,6 +1,6 @@
 # \LaTeX\text{type}
 
-A typing game for LaTeX. You see a rendered equation and type its source; any notation that renders the same is accepted.
+A typing game for LaTeX. You see a rendered equation and type its source; any spelling of the same notation is accepted (see Answer checking).
 The game has five modes: practice, compete, survival, multiplayer and learn.
 
 This copy is a static site with no server of its own.
@@ -28,6 +28,18 @@ Equations from papers under arXiv's default non-exclusive licence are not includ
 To have an equation or paper removed, open an issue with its arXiv id. Removed items go on the takedown list in `data/manifest.json`.
 
 This project is not affiliated with or endorsed by arXiv. Thank you to arXiv for use of its open access interoperability.
+
+## Answer checking
+
+An answer is accepted when it is the same notation as the target, not when it means the same thing: `b+a` is not accepted for `a+b`, and `\varepsilon` is not accepted for `\epsilon`. Every mode uses the same rules (`eqv/eqv.js`, version eqv-1), checked cheapest first:
+
+1. The exact source, then the source with harmless spelling differences removed (`\leq` for `\le`, `x^{2}` for `x^2`, `\dfrac` for `\frac`, spacing commands).
+2. The KaTeX tree under the notation policy in `canon.js` (canon-4). A different tree is rejected at once.
+3. If the trees match but the target was not cross-checked, or the answer uses a command not seen in cross-checked targets, a Web Worker (`eqv/worker.js`) renders both with MathJax 4.1.3. The MathJax tree and the drawn glyphs must both match. If either differs, the answer is not accepted, and the player can report it.
+
+Before release, every equation in the bank was rendered with both KaTeX and MathJax. The 2,147 equations where the two engines disagree (1.2%) never appear in rated or ranked play.
+
+`tools/eqv/` holds the offline tooling. It pins katex 0.16.11, @mathjax/src 4.1.3, @unified-latex 1.8.4, @cortex-js/compute-engine 0.224.0 and fast-check 3.23.2; LaTeXML 0.8.8 was installed separately. Bundled MathJax (`eqv/mj/`) is Apache-2.0. Run `npm ci` there to rebuild the worker bundle (`build_worker.cjs`) or rerun the regression suite (`suite/`). `eqv/verify.cjs` runs the same check in Node for anyone who hosts a server that re-checks ranked answers. This copy has no such server.
 
 ## Fields and topics
 

@@ -53,10 +53,11 @@ const ss = { get(k){ try { return JSON.parse(sessionStorage.getItem(k)) } catch 
 // ---------------------------------------------------------------- data
 let man = null; const shardCache = new Map();
 function loadShard(i){
-  // rows-2: [latex, paper, T, kind, canonical hash, stable id]; papers [id, title, authors, category, licence class].
+  // rows-2: [latex, paper, T, kind, canonical hash, stable id, quarantine]; papers [id, title, authors, category, licence class].
+  // quarantine (eqv-1, offline): KaTeX and MathJax disagree about the target, so it never enters rated or ranked play.
   // Anything on the manifest's takedown list never leaves this function.
   const td = man.takedown || {papers: [], sids: []}, tdP = new Set(td.papers || []), tdS = new Set(td.sids || []);
-  if (!shardCache.has(i)) shardCache.set(i, fetch('data/s' + String(i).padStart(3, '0') + '.json').then(r => r.json()).then(d => d.e.map(([e, p, T, k, h, sid], j) => ({e, p: d.p[p], T, k, h: h ?? null, sid: sid || null, id: i * 100000 + j, lic: k === 5 ? 'cc0-meta' : (d.p[p][4] || 'unk')})).filter(x => !tdP.has(x.p[0]) && !(x.sid && tdS.has(x.sid)))));
+  if (!shardCache.has(i)) shardCache.set(i, fetch('data/s' + String(i).padStart(3, '0') + '.json').then(r => r.json()).then(d => d.e.map(([e, p, T, k, h, sid, q], j) => ({e, p: d.p[p], T, k, h: h ?? null, sid: sid || null, q: q === 1 || (man.eqv ? false : null), id: i * 100000 + j, lic: k === 5 ? 'cc0-meta' : (d.p[p][4] || 'unk')})).filter(x => !tdP.has(x.p[0]) && !(x.sid && tdS.has(x.sid)))));
   return shardCache.get(i);
 }
 // research field (practice and learn only) and licence preference (solo modes only; multiplayer always uses the
@@ -88,7 +89,7 @@ function seqGen(seed, diffName){
   for (let i = order.length - 1; i > 0; i--){ const j = r() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]] }
   let cand = [], si = 0;
   const comp = competitive();
-  const ok = x => (diffName === 'any' || tier(diff(x.T)) === diffName) && !(comp && x.h === '') && allowed(x);   // unsupported notation stays out of competition
+  const ok = x => (diffName === 'any' || tier(diff(x.T)) === diffName) && !(comp && (x.h === '' || x.q)) && allowed(x);   // unsupported or quarantined notation stays out of competition
   return async function next(){
     while (!cand.length && si < order.length) cand = (await loadShard(order[si++])).filter(ok);
     if (!cand.length) return null;
@@ -409,7 +410,7 @@ function flushPending(dl){
   if (G.state !== 'ACTIVE') return false;
   clearTimeout(sigTimer);
   const v = $('inp').value;
-  if (v && Clock.accepts(dl, lastInputAt) && matches(v)){ solve(lastInputAt); return true }
+  if (v && Clock.accepts(dl, lastInputAt) && matches(v)){ solve(lastInputAt); return true }   // the fast tiers only
   return false;
 }
 async function startRound(opts = {}){
@@ -472,7 +473,7 @@ async function draw(){
   const want = runCfg.mode === 'survival' ? survTarget(round.sv.k) : null;
   let x = pickAdaptive(runCfg.im, want);
   if (!x){ await poolMore(); x = pickAdaptive(runCfg.im, want) }
-  for (let k = 0; k < 40 && x && runCfg.competitive && !x.h; k++) x = pickAdaptive(runCfg.im, want);   // unsupported notation never enters competition
+  for (let k = 0; k < 40 && x && runCfg.competitive && (!x.h || x.q); k++) x = pickAdaptive(runCfg.im, want);   // unsupported notation never enters competition
   return x;
 }
 // ---- survival: difficulty climbs every equation; each equation's limit is its own model time × a shrinking allowance,
@@ -494,10 +495,12 @@ async function present(){
   G.dispatch('present');
   const t = norm(x.e);
   cur = {raw: x.e, t, p: x.p, T: x.T, D: diff(x.T), k: x.k, id: x.id, sid: x.sid || null, lic: x.lic || null, toks: cmdTokens(t), errTok: new Set(), ck: canonOf(t), attempt: G.attempt.id};
+  cur.xq = x.q; cur.EQ = eqEngine() ? EQ.prepare({src: t, xc: !!(man.eqv && x.h && x.q === false), q: x.q !== false}) : null; eqLast = null;
+  if (eqW && cur.EQ) eqW.postMessage({type: 'prep', target: t});   // the worker draws the target now, so a later slow check only draws the answer
   if (cur.ck.ok && x.h && man.canon === TexCanon.CANON.version && cur.ck.hash !== x.h) console.warn('canonical hash differs from the precomputed one', x.id);
   pos = 0; errAt = -1; started = 0; keys = 0; errs = 0; pasted = false; lastLen = 0; typed = 0; KS.reset(); prevVal = ''; ES = Editor.session(); $('inp').rows = 1;
   targetHTML = kh(t) || kh(x.e);
-  tCanonHTML = kh(canon(t)) || ''; kx(t, $('gT')); tSig = sig($('gT'));
+  kx(t, $('gT')); tSig = sig($('gT'));
   $('stage').classList.remove('skipped', 'late', 'cd', 'crit', 'shk');
   setupHints();
   $('tag').textContent = tagText();
@@ -582,20 +585,57 @@ function hesitation(v){                    // pause before each command, kept fo
   if (m && m[1] === '') pendingCmd = {gap};
   else if (pendingCmd && !m){ const c = /\\([a-zA-Z]+)[^a-zA-Z]*$/.exec(v); if (c){ const r = store.cmd[c[1]] || [0, 0]; store.cmd[c[1]] = [r[0] + 1, Math.round(r[1] + pendingCmd.gap)] } pendingCmd = null }
 }
-/* Grading. The answer is right when its canonical presentation tree (canon.js) equals the target's: the full
- * canonical key is compared, the hash is only an index. An exact source match is the same expression and also counts.
- * Competitive modes never use anything else, and never draw a target the engine cannot represent. Casual modes,
- * for a target outside the supported subset only, fall back to comparing the drawings, and say so on screen. */
+/* Answer checking: eqv-1 (eqv/eqv.js), one deterministic policy for every mode.
+ *   T0 exact source, T1 normalised token stream, T2 KaTeX tree under the canon notation policy (canon.js),
+ *   T3 MathJax tree and MathJax glyph geometry, both required, in a worker (eqv/worker.js).
+ * T2 decides alone only for a target that was cross-checked offline (KaTeX and MathJax agree, not quarantined) and an
+ * answer built only from commands seen in cross-checked targets; anything else that T2 matches goes to T3. A T3
+ * disagreement is "ambiguous": never accepted, and the player may report it. Algebraic equality never counts. */
 const canonOf = s => { try { return window.TexCanon ? TexCanon.canon(s, katex) : {ok: false} } catch { return {ok: false} } };
-function matches(v){
-  if (!cur || v.length > (window.TexCanon?.CANON.maxLen || 1500)) return false;
-  if (norm(v) === cur.t) return true;
-  if (cur.ck?.ok){ const c = canonOf(v); return c.ok && c.key === cur.ck.key }
-  if (runCfg?.competitive) return false;
-  if (!kh(v)) return false;
-  const ch = kh(canon(v)); if (ch && ch === tCanonHTML) return true;
-  kx(v, $('gU')); if (sameSig(sig($('gU')), tSig)) return true;
-  kx(canon(v), $('gU')); return sameSig(sig($('gU')), tSig);
+let EQ = null, eqW = null, eqWReady = null, eqSeq = 0; const eqWait = new Map();
+function eqEngine(){
+  if (EQ || !window.Eqv) return EQ;
+  EQ = Eqv.create({canon: TexCanon, katex, verified: new Set(man?.eqv?.verified || []), worker: eqWorker});
+  return EQ;
+}
+// the worker (MathJax, about 0.5 MB compressed) starts before gameplay, never on the first keystroke
+function eqWarm(){
+  if (eqWReady) return eqWReady;
+  eqWReady = new Promise(res => {
+    try { eqW = new Worker('eqv/worker.js') } catch { eqW = null; return res(false) }
+    const to = setTimeout(() => res(false), 20000);
+    eqW.onmessage = e => { const m = e.data || {};
+      if (m.type === 'ready'){ clearTimeout(to); res(!m.error); return }
+      const w = eqWait.get(m.id); if (w){ eqWait.delete(m.id); w(m) } };
+    eqW.onerror = () => { clearTimeout(to); res(false) };
+    eqW.postMessage({type: 'init'});
+  });
+  return eqWReady;
+}
+async function eqWorker(input, target){
+  if (!(await eqWarm())) return {error: 'worker unavailable'};
+  const id = ++eqSeq;
+  return new Promise(res => { const to = setTimeout(() => { eqWait.delete(id); res({error: 'worker timeout'}) }, 5000);
+    eqWait.set(id, m => { clearTimeout(to); res(m) }); eqW.postMessage({id, input, target}) });
+}
+let eqLast = null;   // the one slow check in flight: {v, attempt, cur}
+// synchronous part; an answer that needs the slow tier is checked in the background and solves only if, when the
+// result arrives, the same expression is still live (same attempt, same target) and the box still holds exactly v
+function matches(v, at){
+  if (!cur || !cur.EQ || v.length > (window.TexCanon?.CANON.maxLen || 1500)) return false;
+  const d = eqEngine() ? EQ.decide(v, cur.EQ) : {state: norm(v) === cur.t ? 'accept' : 'reject'};
+  cur.eq = d.state;
+  if (d.state === 'accept') return true;
+  if (d.state === 'pending' && at !== undefined){
+    const me = {v, at, attempt: cur.attempt, c: cur}; eqLast = me;
+    EQ.check(v, cur.EQ).then(r => {
+      if (eqLast !== me || cur !== me.c || cur.attempt !== me.attempt || G.state !== 'ACTIVE' || $('inp').value !== v) return;   // stale
+      cur.eq = r.state;
+      if (r.state === 'accept') solve(me.at);
+      else if (r.state === 'ambiguous'){ $('msg').textContent = 'this form could not be confirmed as the same notation: type it as shown'; offerReport() }
+    });
+  }
+  return false;
 }
 /* Physical typing statistics (score-4, edit-1; independent of which valid spelling the player uses or the order it
  * was built in):
@@ -636,7 +676,7 @@ function onInput(e){
   const h = kh(v);
   if (!learn()) $('pv').innerHTML = h ? h.replace('class="katex-display"', 'class=""') : '<span style="color:var(--dim)">…</span>';
   // an answer is judged only once composed text is committed, so IME input is counted before it can finish the equation
-  if (h && !composing && ES.comp === null && matches(v)) solve(at);
+  if (h && !composing && ES.comp === null && matches(v, at)) solve(at);
 }
 // the answer box's listeners are delegated from its container: a contest swaps in one textarea per problem (each
 // keeps its own text, caret, selection and undo history), and whichever one is the current #inp gets these events
@@ -1696,7 +1736,7 @@ $('r-menu').onclick = () => {
 };
 addEventListener('offline', () => { if (cfg.mode === 'multi' && G.inRun()) { G.dispatch('disconnect'); note('connection lost: your match clock keeps running') } });
 addEventListener('online', () => { if (G.state === 'DISCONNECTED'){ G.dispatch('reconnect'); if (MP.room && MP.racing) { G.dispatch('resume'); presentAgain() } else G.dispatch('lobby') } });
-async function presentAgain(){ if (G.state !== 'TRANSITIONING' || !cur) return; const x = {e: cur.raw, p: cur.p, T: cur.T, k: cur.k, id: cur.id, sid: cur.sid, lic: cur.lic, h: cur.ck?.hash}; const ni = nextItem; nextItem = async () => { nextItem = ni; return x }; await present() }
+async function presentAgain(){ if (G.state !== 'TRANSITIONING' || !cur) return; const x = {e: cur.raw, p: cur.p, T: cur.T, k: cur.k, id: cur.id, sid: cur.sid, lic: cur.lic, h: cur.ck?.hash, q: cur.xq}; const ni = nextItem; nextItem = async () => { nextItem = ni; return x }; await present() }
 
 function showConfig(){
   // competitive solo modes wait on a configuration screen with an explicit start
@@ -2158,7 +2198,7 @@ function readHash(){
 let pendingSeed = 0;
 async function boot(){
   try {
-    const r = await fetch('data/manifest.json'); man = await r.json();
+    const r = await fetch('data/manifest.json'); man = await r.json(); eqEngine(); eqWarm();
     $('bank').textContent = `equation bank: ${man.count.toLocaleString()} equations from ${man.papers.toLocaleString()} arXiv papers`;
     poolOrder = [...Array(man.shards).keys()].sort(() => Math.random() - .5);
     const link = readHash(); paintAll(); lbInit();
@@ -2309,9 +2349,9 @@ $('prof').addEventListener('keydown', e => { if (e.key === 'Escape'){ e.preventD
 
 // standalone builds (static hosting, no Claude room service) say so on the multiplayer page instead of offering rooms
 if (window.LTX_STANDALONE && !window.LTX_RELAY){ document.body.classList.add('standalone'); $('mp-off').hidden = false }
-window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: v => matches(v), get LN(){ return LN }, survLimit, survTarget, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), mastery: (k, n) => mastery(k, n), MAST,
+window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: (v, at) => matches(v, at), eq: () => ({EQ, warm: eqWarm, get last(){ return eqLast }, loadShard}), get LN(){ return LN }, survLimit, survTarget, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), mastery: (k, n) => mastery(k, n), MAST,
   // test hook: replace the current target in place (same attempt) and rebuild its hint map
-  testTarget(t){ cur.raw = t; cur.t = norm(t); cur.ck = canonOf(cur.t); cur.toks = cmdTokens(cur.t); cur.errTok = new Set(); pos = 0; kx(cur.t, $('gT')); tSig = sig($('gT')); setupHints(); hintArm = null; return {mapOK, n: A ? A.spans.length : 0} },
+  testTarget(t, xc){ cur.raw = t; cur.t = norm(t); cur.ck = canonOf(cur.t); cur.EQ = eqEngine() ? EQ.prepare({src: cur.t, xc: !!xc, q: !xc}) : null; cur.toks = cmdTokens(cur.t); cur.errTok = new Set(); pos = 0; kx(cur.t, $('gT')); tSig = sig($('gT')); setupHints(); hintArm = null; return {mapOK, n: A ? A.spans.length : 0} },
   fresh(t){ this.testTarget(t); $('inp').value = ''; $('inp').rows = 1; ES = Editor.session(); prevVal = ''; revealed = new Uint8Array(cur.t.length); if (learn()) learnSetup(); else { LG.al = null } return cur.t },
   get pos(){ return pos }, CT, Contest, PLRate, MC, push: () => push(), ctScore: () => ctScore(), TCR, Rated, RS, ratedDoc, ratedReap, ratedLeft, tcrNow, tcrMp, finalizeIn, costText, credit, get revealed(){ return revealed }, seqHint: () => seqHint(), learnHint: () => learnHint(), LG, learnMove: j => learnMove(j), get ES(){ return ES }, Editor, TexAlign, isMastered: c => isMastered(c), mast2: () => mast2(), get hintArm(){ return hintArm }, setMapOK: v => { mapOK = v }};
 boot();

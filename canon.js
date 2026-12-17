@@ -14,6 +14,9 @@
  *   - thin spacing (under 0.5em: \, \: \; \! and single text spaces); wider gaps (\quad, \qquad) count as one "gap"
  *   - upright one-word text = upright math: \text{d} = \mathrm{d} = \operatorname{d}; \sin = \mathrm{sin}
  *   - invisible function-application characters, empty groups
+ *   - canon-3: a negation slash over a glyph equals the precomposed negated glyph: \not= = \neq, \not\in = \notin
+ *   - canon-4: a script on a braced bracketed run {(x)}^2 attaches to the closing delimiter, like (x)^2 and \left(x\right)^2
+ *   - canon-4: a word space between text and a letter or digit next to it is kept (\text{if } x differs from \text{if}x)
  *  Kept distinct:
  *   - which base each script attaches to, and every argument boundary ({x_a}^b differs from x_a^b)
  *   - font variants (italic, upright, bold, bold italic, blackboard, calligraphic, fraktur, sans, typewriter)
@@ -25,7 +28,7 @@
  */
 (function (root) {
   'use strict';
-  const CANON = {version: 'canon-2', maxLen: 1500, maxDepth: 64, maxExpand: 300};
+  const CANON = {version: 'canon-4', maxLen: 1500, maxDepth: 64, maxExpand: 300};
   const FORBID = /\\(def|gdef|edef|xdef|let|futurelet|newcommand|renewcommand|providecommand|global|long|color|textcolor|colorbox|fcolorbox|phantom|hphantom|vphantom|htmlData|htmlId|htmlClass|htmlStyle|href|url|includegraphics|mathchoice|char|csname)(?![a-zA-Z])/;
   const BIGOP = /^[\u2211\u220f\u2210\u22c0\u22c1\u22c2\u22c3\u2a00\u2a01\u2a02\u2a04\u2a06\u222b\u222c\u222d\u222e\u222f\u2230]$|^(lim|lim sup|lim inf|max|min|sup|inf|det|gcd|Pr)$/;
   // KaTeX's MathML gives \mathscr and \mathcal the same variant; a private marker keeps them apart
@@ -90,16 +93,35 @@
     const push = x => { if (Array.isArray(x)) out.push(...x); else if (x) out.push(x) };
     for (const ch of n.c) push(node(ch, depth + 1));
     // merge consecutive gaps; a word boundary counts only between two upright letters (text words), else it is spacing
+    // canon-4: also between a text word and a letter or digit next to it (\text{if } x is "if x", \text{if}x is "ifx")
     const upL = x => x && x.k === 'g' && x.v !== 'it' && /\p{L}/u.test(x.ch) || x && x.k === 'text';
+    const alnum = x => x && x.k === 'g' && /[\p{L}\p{N}]/u.test(x.ch) || x && x.k === 'text';
     const kept = out.filter((x, i) => {
       if (x.k !== 'ws') return true;
       if (out[i - 1]?.k === 'ws') return false;
       let j = i + 1; while (out[j]?.k === 'ws') j++;
-      return upL(out[i - 1]) && upL(out[j]);
+      const a = out[i - 1], b = out[j];
+      return (upL(a) && alnum(b)) || (alnum(a) && upL(b));
     });
-    return kept.filter((x, i) => !(x.k === 'gap' && kept[i - 1]?.k === 'gap'));
+    // canon-3: a negation slash drawn over the previous glyph is that glyph's negated form (\not= is \neq, \not\in is \notin)
+    const neg = [];
+    for (const x of kept){ const p = neg[neg.length - 1];
+      if (x.k === 'g' && x.ch === '\u0338' && p && p.k === 'g'){ neg[neg.length - 1] = {...p, ch: (p.ch + '\u0338').normalize('NFC')}; continue }
+      neg.push(x.k === 'g' && x.ch.length > 1 ? x : x) }
+    return neg.filter((x, i) => !(x.k === 'gap' && neg[i - 1]?.k === 'gap'));
   }
   const arg = (n, depth) => ({k: 'arg', c: n ? (['mrow', 'mstyle', 'mpadded'].includes(n.tag) ? seq(n, depth) : [node(n, depth)].flat().filter(Boolean)) : []});
+  // one bracketed run: the first glyph opens a delimiter pair that closes exactly at the last glyph
+  const PAIR = {'(': ')', '[': ']', '{': '}', '\u27e8': '\u27e9', '\u2223': '\u2223', '\u2225': '\u2225', '\u230a': '\u230b', '\u2308': '\u2309'};
+  function bracketRun(c){
+    if (c.length < 2 || c[0].k !== 'g' || c[c.length - 1].k !== 'g') return false;
+    const o = c[0].ch, cl = PAIR[o]; if (!cl || c[c.length - 1].ch !== cl) return false;
+    if (o === cl) return !c.slice(1, -1).some(x => x.k === 'g' && x.ch === o);
+    // a delimiter that already carries a script ((A)^2 inside the run) still counts
+    const gl = x => x.k === 'g' ? x.ch : x.k === 'scripts' && x.c[0].c.length === 1 && x.c[0].c[0].k === 'g' ? x.c[0].c[0].ch : null;
+    let d = 0; for (let i = 0; i < c.length; i++){ const ch = gl(c[i]); if (ch === null) continue; if (ch === o) d++; else if (ch === cl){ d--; if (d === 0 && i < c.length - 1) return false } }
+    return d === 0;
+  }
   function node(n, depth){
     if (depth > CANON.maxDepth) throw new Error('too deep');
     switch (n.tag){
@@ -130,9 +152,11 @@
         const sub = t === 'msub' || t === 'msubsup' ? A[0] : {k: 'arg', c: []}, sup = t === 'msup' ? A[0] : t === 'msubsup' ? A[1] : {k: 'arg', c: []};
         // canon-2: a script on a \left…\right group is drawn after the closing delimiter, exactly like a script on a
         // \bigr) or a plain ): attach it to the closing delimiter so the three forms compare equal
+        // canon-4: the same for a braced group that is one bracketed run, {(x)}^2, which is drawn the same way
         const b0 = kids[0], last = b0 && b0.tag === 'mrow' && b0.c[b0.c.length - 1];
         if (last && last.tag === 'mo' && last.a.fence === 'true' && b0.c[0]?.tag === 'mo' && b0.c[0].a.fence === 'true' && base.c.length > 1 && base.c[base.c.length - 1].k === 'g')
           return [...base.c.slice(0, -1), {k: 'scripts', c: [{k: 'arg', c: [base.c[base.c.length - 1]]}, sub, sup]}];
+        if (bracketRun(base.c)) return [...base.c.slice(0, -1), {k: 'scripts', c: [{k: 'arg', c: [base.c[base.c.length - 1]]}, sub, sup]}];
         return {k: 'scripts', c: [base, sub, sup]};
       }
       default: return {k: 'el:' + n.tag, c: seq(n, depth)};
@@ -177,7 +201,16 @@
       return {ok: true, key, hash: hashOf(key)};
     } catch (e){ return {ok: false, why: (e.message || 'error') + (CANON.debug ? e.stack : '')} }
   }
+  // the same policy applied to any engine's presentation MathML (used to cross-check KaTeX against MathJax)
+  function canonMathML(ml){
+    try {
+      const tree = prune(parseXML(ml)), math = (function find(n){ if (n.tag === 'semantics' || n.tag === 'math') return n; for (const c of n.c || []){ const r = find(c); if (r) return r } return null })(tree);
+      if (!math) return {ok: false, why: 'no math'};
+      const key = seq(math, 0).map(ser).join(' ');
+      return {ok: true, key, hash: hashOf(key)};
+    } catch (e){ return {ok: false, why: e.message || 'error'} }
+  }
   const equivalent = (a, b, katex) => { const x = canon(a, katex), y = canon(b, katex); return x.ok && y.ok && x.key === y.key };
-  const api = {CANON, canon, equivalent, hashOf, parseXML};
+  const api = {CANON, canon, canonMathML, equivalent, hashOf, parseXML, opnames, FORBID};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TexCanon = api;
 })(typeof self !== 'undefined' ? self : this);
