@@ -61,8 +61,12 @@ function loadShard(i){
 }
 // research field (practice and learn only) and licence preference (solo modes only; multiplayer always uses the
 // whole bank so that every player draws the same sequence)
+// a field is a group of arXiv categories (paper[3]); a topic (standalone build) is a tag on the paper (paper[5]),
+// found from its title and abstract. Both are offered in the same picker; topics are listed after the fields.
 const FIELD_RE = () => { const M = (man.fieldMap || []).map(([n, r]) => [n, new RegExp(r)]), f = M.find(([n]) => n === cfg.field);
-  return f ? f[1] : cfg.field === 'other' ? {test: c => !M.some(([, r]) => r.test(c))} : null };   // 'other' = no listed field
+  if (f) return {test: p => f[1].test(p[3] || '')};
+  const t = (man.topicMap || []).find(([n]) => 'topic:' + n === cfg.field); if (t){ const r = new RegExp(t[1]); return {test: p => r.test(p[5] || '')} }
+  return cfg.field === 'other' ? {test: p => !M.some(([, r]) => r.test(p[3] || ''))} : null };   // 'other' = no listed field
 let fieldRe = null;
 const soloFilter = () => cfg.mode !== 'multi';
 function allowed(x){
@@ -71,7 +75,7 @@ function allowed(x){
   if (CONFIG.corpus.conservativeOnly && man.conservativeSet && !man.conservativeSet.includes(x.lic)) return false;
   if (!soloFilter()) return true;
   if (store.cons && man.conservativeSet && !man.conservativeSet.includes(x.lic)) return false;
-  if (casualMode() && fieldRe && !fieldRe.test(x.p[3] || '')) return false;
+  if (casualMode() && fieldRe && !fieldRe.test(x.p)) return false;
   return true;
 }
 const LIC_TEXT = {'cc0-meta': 'abstract text, arXiv metadata (CC0)', cc0: 'CC0', pd: 'public domain', by: 'CC BY', 'by-sa': 'CC BY-SA', 'by-nc': 'CC BY-NC', 'by-nc-sa': 'CC BY-NC-SA', 'by-nc-nd': 'CC BY-NC-ND', 'by-nd': 'CC BY-ND', nonex: 'arXiv non-exclusive licence; short quotation', unk: 'no licence recorded; short quotation'};
@@ -1714,9 +1718,10 @@ function paintAll(){
   $('w-n').hidden = multi || timedMode() || surv(); $('w-time').hidden = multi || !timedMode(); $('w-len').hidden = multi || surv();
   $('g-len').querySelector('[data-v=adaptive]').hidden = cfg.mode === 'compete';
   $('w-field').hidden = !casualMode() || !man?.fields; $('w-sfmt').hidden = !surv(); paint('g-sfmt', cfg.sfmt);
-  if (man?.fields && $('g-field').options.length !== Object.keys(man.fields).length + 1){
+  if (man?.fields && $('g-field').options.length !== Object.keys(man.fields).length + Object.keys(man.topics || {}).length + 1){
     const tot = Object.values(man.fields).reduce((a, b) => a + b, 0);
-    $('g-field').innerHTML = `<option value="all">all fields (${tot.toLocaleString()})</option>` + Object.entries(man.fields).sort((a, b) => b[1] - a[1]).map(([f, n]) => `<option value="${esc(f)}">${esc(f)} (${n.toLocaleString()})</option>`).join('');
+    $('g-field').innerHTML = `<option value="all">all fields (${tot.toLocaleString()})</option>` + Object.entries(man.fields).sort((a, b) => b[1] - a[1]).map(([f, n]) => `<option value="${esc(f)}">${esc(f)} (${n.toLocaleString()})</option>`).join('')
+      + (man.topics && Object.keys(man.topics).length ? '<optgroup label="topics">' + Object.entries(man.topics).sort((a, b) => a[0].localeCompare(b[0])).map(([t, n]) => `<option value="topic:${esc(t)}">${esc(t)} (${n.toLocaleString()})</option>`).join('') + '</optgroup>' : '');
   }
   if ($('g-field').value !== cfg.field) $('g-field').value = cfg.field;
   fieldRe = cfg.field !== 'all' ? FIELD_RE() : null;
