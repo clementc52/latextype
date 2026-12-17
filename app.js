@@ -7,7 +7,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const APP = '\\LaTeX\\text{type}';
-const APP_URL = window.claude ? 'https://claude.ai/artifact/Ex46AyK8RBBQiokUdNdVFs' : location.origin + location.pathname;   // standalone builds link to themselves
+const APP_URL = window.claude && !window.claude.standalone ? 'https://claude.ai/artifact/Ex46AyK8RBBQiokUdNdVFs' : location.origin + location.pathname;   // standalone builds link to themselves
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -1088,7 +1088,7 @@ for (const [g, k] of FILTERS) $(g).addEventListener('click', e => {
 });
 // ---- rooms
 async function openRoom(code){
-  const api = await mpApi(); if (!api){ mpMsg('live rooms are not available in this view'); return null }
+  const api = await mpApi(); if (!api){ mpMsg(window.claude?.standalone ? 'could not reach a room relay right now: check your connection and try again in a minute' : 'live rooms are not available in this view'); return null }
   try { MP.room = await api.join('ltx-' + code.toLowerCase()) } catch (e){ mpMsg('could not open the room (' + (e.code || 'error') + ')'); return null }
   MP.code = code; MP.unsub.forEach(u => u()); MP.unsub = [MP.room.onPeers(onPeers)];
   clearInterval(MP.hb); MP.hb = setInterval(() => { push(); hostDuties(); renderPeers(); if (MP.host) lobbyAd(true) }, CONFIG.mp.hb);
@@ -2303,7 +2303,7 @@ $('pf-del').addEventListener('click', deleteData);
 $('prof').addEventListener('keydown', e => { if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeProfile() } });
 
 // standalone builds (static hosting, no Claude room service) say so on the multiplayer page instead of offering rooms
-if (window.LTX_STANDALONE){ document.body.classList.add('standalone'); $('mp-off').hidden = false }
+if (window.LTX_STANDALONE && !window.LTX_RELAY){ document.body.classList.add('standalone'); $('mp-off').hidden = false }
 window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: v => matches(v), get LN(){ return LN }, survLimit, survTarget, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), mastery: (k, n) => mastery(k, n), MAST,
   // test hook: replace the current target in place (same attempt) and rebuild its hint map
   testTarget(t){ cur.raw = t; cur.t = norm(t); cur.ck = canonOf(cur.t); cur.toks = cmdTokens(cur.t); cur.errTok = new Set(); pos = 0; kx(cur.t, $('gT')); tSig = sig($('gT')); setupHints(); hintArm = null; return {mapOK, n: A ? A.spans.length : 0} },

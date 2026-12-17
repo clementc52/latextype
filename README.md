@@ -3,19 +3,25 @@
 A typing game for LaTeX. You see a rendered equation and type its source; any notation that renders the same is accepted.
 The game has five modes: practice, compete, survival, multiplayer and learn.
 
-This copy is a static site with no server.
-- Practice, compete, survival and learn all work.
-- Progress, ratings and history are kept in your own browser (localStorage). They are unofficial.
-- Multiplayer rooms need a room service, which this copy does not have.
+This copy is a static site with no server of its own.
+- Practice, compete, survival and learn run entirely in your browser.
+- Multiplayer rooms, including contests and ranked matches, run through free public MQTT relays: `broker.emqx.io`, then `broker.hivemq.com`, then `test.mosquitto.org`, tried in that order (see `relay.js`). The relays are public and unauthenticated, so anyone can read room traffic. Only guest names, room settings and match progress are sent.
+- Progress, ratings and history are kept in each player's browser (localStorage). Each browser computes its own results, so ratings are unofficial.
 
 ## Equations
 
-The bank holds 337,994 equations from 160,427 arXiv papers. Every equation cites its paper (arXiv id, title, authors).
+The bank holds 172,465 complete mathematical statements from 94,464 arXiv papers. Every equation cites its paper (arXiv id, title, authors).
+
+Short equations taken from abstracts and from inline proof text are kept only if they are complete statements. That means:
+- a relation (=, ≤, ∈, →, ⊂, …) with a real expression on each side;
+- well formed at both ends;
+- not a measured value or a bare parameter setting;
+- taken from a mathematics paper.
 
 | Source | Equations | Terms |
 | --- | --- | --- |
-| Paper abstracts (arXiv metadata) | 336,546 | arXiv releases descriptive metadata, abstracts included, under [CC0 1.0](https://info.arxiv.org/help/api/tou.html) |
-| Full text of papers under CC BY / CC BY-SA / CC0 / public domain | 1,448 | The paper's own licence, recorded per paper in `data/manifest.json` |
+| Paper abstracts (arXiv metadata) | 171,493 | arXiv releases descriptive metadata, abstracts included, under [CC0 1.0](https://info.arxiv.org/help/api/tou.html) |
+| Full text of papers under CC BY / CC BY-SA / CC0 / public domain | 972 | The paper's own licence, recorded per paper in `data/manifest.json` |
 
 Equations from papers under arXiv's default non-exclusive licence are not included. That licence does not let third parties redistribute the content ([arXiv reuse policy](https://info.arxiv.org/help/license/reuse.html)).
 
@@ -25,4 +31,4 @@ This project is not affiliated with or endorsed by arXiv. Thank you to arXiv for
 
 ## Running locally
 
-Run `python3 -m http.server` in this folder, then open http://localhost:8000. Rendering uses [KaTeX](https://katex.org) (MIT licence), which is bundled in `kx/`.
+Run `python3 -m http.server` in this folder, then open http://localhost:8000. Rendering uses [KaTeX](https://katex.org) (MIT licence), which is bundled in `kx/`. Rooms use [MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT licence), which is bundled in `vendor/`.
