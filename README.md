@@ -67,15 +67,23 @@ The aim of learn mode is that you can typeset unfamiliar research expressions on
 - constructions, such as limits on a big operator, a subscript and superscript together, scripts of several symbols, a fraction inside a fraction, a root with an index, `\left … \right`, matrices and cases.
 
 **Stages.** The tutor picks one skill to focus on and a stage for it, then cuts a new exercise from the bank around that skill. The same fragment is never shown twice.
-1. *Worked example.* The source is shown under the drawing, and pointing at a piece of either lights up the other. You retype it with live feedback.
-2. *Fill the gaps.* The answer box holds the source with the practised structure cut out, last one first (backward fading). You fill the gaps from the drawing. For scripts, only the scripts are cut out.
-3. *From memory.* Only the drawing is shown. Nothing says what is right until you press Enter to check. The first check is the attempt that counts; after it the drawing shows what is right, so you can finish.
-4. *Unseen expression.* A whole research expression that uses the skill together with skills you already know.
-5. *Review.* A skill whose spaced review is due comes back on an expression you have not seen.
+1. *Guided* (early and harder). The expression is taught piece by piece (`micro.js`). Each piece is a structure such as a fraction, scripts, a root, a `\left … \right` group or an unfamiliar command. It is highlighted in the drawing and gets one or two micro-exercises chosen from what you have shown on its skills:
+   - *recognise*: which command draws it? (multiple choice, only the first time a command is met);
+   - *predict*: which drawing does this LaTeX give? (multiple choice, at most once per expression, early only);
+   - *complete*: the piece's source with one argument, script or delimited content left empty;
+   - *repair*: a wrong version of the piece (a missing brace, a misspelled command, swapped arguments, a script without braces, a missing `\right`), with what it draws;
+   - *build*: type the piece from the drawing alone;
+   - *combine*: type a piece made of pieces already built (long structures are taught inside out).
+   A right answer is taken as soon as it is typed or chosen. The piece is inked in the drawing and added to the assembled line under it, and the next piece is highlighted, with no button to press. A wrong answer is answered at once with what is wrong in that piece. The rest of the expression (letters, operators, symbols you know) is given.
+2. *From memory.* Only the drawing is shown. Nothing says what is right until you press Enter to check. The first check is the attempt that counts; after it the drawing shows what is right, so you can finish.
+3. *Unseen expression.* A whole research expression that uses the skill together with skills you already know.
+4. *Review.* A skill whose spaced review is due comes back on an expression you have not seen.
 
-Hints come only when you ask, one step per press: the structures still needed, then the commands, then the empty template of the part at the cursor (for example `\frac{}{}`), then that part's source. Any skill a hint touched counts as assisted for that exercise. "Show answer" ends the exercise, and what was missing counts as a failure.
+The first time, you are asked whether you are new to LaTeX. If you know some, you start with unseen whole expressions from memory instead of guided steps, and what you get right counts as transfer. In any guided exercise, Alt+Enter skips the steps and lets you type the whole expression.
 
-**What counts as evidence.** Each finished exercise gives each of its skills one kind of evidence, as a success or a failure: copying (worked examples, and the given parts of a gap exercise), assisted completion (a gap, or a hint), recall, transfer (an unseen whole expression), or delayed retention (recall a day or more after the skill was last practised). Copying is never taken as evidence that you know a skill. A skill counts as *mastered* only after it is solid in exercises and you have also typed it right on an unseen whole expression. It counts as *retained* once you have also recalled it after a delay. Finishing tutorials raises neither.
+Everything works from the keyboard: number keys or arrows and Enter choose, Enter checks, Tab gives a hint, Escape shows the current piece (or the answer), and Alt+Enter types the whole expression. Hints come only when you ask, one step per press. In a guided piece: its template (or, for a repair, what is wrong), then its source; in a choice, one wrong option is taken away. From memory: the structures still needed, then the commands, then the empty template of the part at the cursor (for example `\frac{}{}`), then that part's source. Any skill a hint touched counts as assisted for that exercise. Showing a piece or the answer counts as a failure for what was shown.
+
+**What counts as evidence.** Each micro-exercise or finished exercise gives its skills one kind of evidence, as a success (right at the first try, with no hint) or a failure: recognition (recognise, predict), assisted completion (complete, repair, or anything after a hint), recall (build, combine, from memory), transfer (an unseen whole expression), or delayed retention (recall a day or more after the skill was last practised). Recognition and copying are never taken as evidence that you can write a skill: they change nothing but a small learning step, and given parts get no evidence at all. A skill counts as *mastered* only after it is solid in exercises and you have also typed it right on an unseen whole expression. It counts as *retained* once you have also recalled it after a delay. Finishing tutorials raises neither.
 
 **Choosing the next exercise.** Due reviews come first. Otherwise practice interleaves a working set of three skills (never the same skill twice in a row, and not the same family when another is available), least recently practised first. A skill leaves the set when it is mastered, and the most common skill in the bank that you have not mastered yet takes its place.
 
@@ -107,7 +115,7 @@ These numbers check that the model and policy behave as designed under stated as
 
 Teaching sources: worked-example effect and fading ([Renkl and Atkinson; expertise reversal](https://faculty.engineering.asu.edu/mre/wp-content/uploads/sites/31/2020/02/Exp_Rev_LI06.pdf), [overview](https://en.wikipedia.org/wiki/Worked-example_effect)), retrieval practice, spacing, interleaving, mastery learning and model tracing in intelligent tutoring systems.
 
-Tests: `tools/tutor/tutor_unit.js` (Node, 39 checks), `tools/tutor/sim.js` (synthetic simulation) and `tools/tutor/t27_tutor.js` (headless Chrome, 29 checks).
+Tests: `tools/tutor/tutor_unit.js` (Node, 39 checks), `tools/tutor/micro_unit.js` (Node, 18 checks on 2,000 bank expressions), `tools/tutor/sim.js` (synthetic simulation) and `tools/tutor/t27_tutor.js` (headless Chrome, 48 checks). The simulation was run before the guided micro-exercises existed and models the earlier worked-example stages, so its numbers describe the learner model and the scheduling, not the micro-exercises.
 
 ## Fields and topics
 

@@ -652,14 +652,14 @@ function onInput(e){
   const h = kh(v);
   $('pv').innerHTML = h ? h.replace('class="katex-display"', 'class=""') : '<span style="color:var(--dim)">…</span>';
   // an answer is judged only once composed text is committed, so IME input is counted before it can finish the equation
-  if (h && !composing && ES.comp === null && matches(v, at)) solve(at);
+  if (h && !composing && ES.comp === null && !(learn() && LS.mode === 'chunks') && matches(v, at)) solve(at);
 }
 // the answer box's listeners are delegated from its container: a contest swaps in one textarea per problem (each
 // keeps its own text, caret, selection and undo history), and whichever one is the current #inp gets these events
 const onInp = (type, f) => $('blindbox').addEventListener(type, e => { if (e.target && e.target.id === 'inp') f(e) });
 onInp('input', onInput);
 onInp('compositionend', () => onInput({inputType: 'insertText', isComposing: false}));
-onInp('keydown', e => { if (learn() && cur && G.state === 'ACTIVE' && LG.T){ if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && LS.stage && LS.stage !== 'worked'){ e.preventDefault(); return learnCheck() } learnKey(e) } });
+onInp('keydown', e => { if (learn() && cur && G.state === 'ACTIVE' && LG.T){ if (LS.mode === 'chunks' && chunkKey(e)) return; if (e.key === 'Enter' && e.altKey) return e.preventDefault(); if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && LS.stage && LS.stage !== 'worked'){ e.preventDefault(); return learnCheck() } learnKey(e) } });
 document.addEventListener('selectionchange', () => { if (document.activeElement === $('inp') && learn() && LG.T) learnFollow() });
 onInp('focusin', () => { if (learn() && LG.T) learnPaint() });
 onInp('focusout', () => { if (learn() && LG.T) learnPaint() });
@@ -766,6 +766,7 @@ $('b-report').onclick = async () => {
 };
 function skip(){
   if (!cur || G.state !== 'ACTIVE') return;
+  if (learn() && LS.mode === 'chunks') return chunkReveal();
   if (runCfg?.contest){ const nx = ctNext(); if (nx >= 0 && nx !== CT.cur) ctSwitch(nx); else note('no other open problem'); return }
   exitHintMode(false); cur.skipPos = pos; offerReport();
   $('stage').classList.add('skipped');
@@ -2039,10 +2040,10 @@ const LN = {hide0: new Set(), lk: [-1, -1], pin: null, toks: [], explain: store.
  * between argument slots; { closes itself; } steps over a closing brace; Backspace in an empty {} removes both;
  * Alt+Up / Alt+Down widen and narrow the selection. Acceptance is the equivalence checker (eqv), as in every mode. */
 const LG = {T: null, I: null, M: null, hOf: null, nodeH: null, focus: -1, slot: -1, selStack: [], hover: -1};
-const LS = {stage: null, ex: null, K: new Map(), holes: [], segs: [], hint: 0, touched: new Set(), checks: 0, first: null, ink: true, msg: '', hintMsg: ''};
-const STAGE_TAG = {worked: 'worked example', faded: 'fill the gaps', recall: 'from memory', transfer: 'unseen expression', review: 'review'};
+const LS = {mode: 'whole', stage: null, ex: null, K: new Map(), holes: [], segs: [], hint: 0, touched: new Set(), checks: 0, first: null, ink: true, msg: '', hintMsg: ''};
+const STAGE_TAG = {worked: 'guided', faded: 'guided', recall: 'from memory', transfer: 'unseen expression', review: 'review', placement: 'show what you know'};
 const STAGE_PH = {worked: 'retype the source shown above', faded: 'fill the gaps: the dim parts of the drawing', recall: 'type the LaTeX from memory · ↵ checks',
-  transfer: 'type the LaTeX · ↵ checks', review: 'type the LaTeX from memory · ↵ checks'};
+  transfer: 'type the LaTeX · ↵ checks', review: 'type the LaTeX from memory · ↵ checks', placement: 'type the LaTeX from memory · ↵ checks'};
 const PH0 = $('inp').placeholder;
 const TM = () => Tutor.model(store);
 const keyCache = new Map();
@@ -2073,19 +2074,23 @@ function learnSetup(){
   }
   const ex = cur.ex || {stage: 'worked', focus: null, whole: true};
   LS.ex = ex; LS.stage = ex.stage; LS.K = Tutor.skillsOf(LG.T); LS.hint = 0; LS.nh = 0; LS.touched = new Set(); LS.checks = 0; LS.first = null; LS.msg = ''; LS.hintMsg = '';
-  LS.holes = []; LS.segs = [];
-  if (LS.stage === 'faded'){ LS.holes = ex.focus ? Tutor.holes(LG.T, ex.focus, TM().sk[ex.focus]?.L || 0) : []; if (!LS.holes.length || LS.holes.some(([s, e]) => s === 0 && e >= cur.t.length)) { LS.stage = 'recall'; LS.holes = [] } }
-  LS.ink = LS.stage === 'worked' || LS.stage === 'faded';
-  $('eq').classList.toggle('ink', LS.ink); $('eq').classList.remove('done');
-  const src = $('src');
-  if (LS.stage === 'worked'){ let h = esc(cur.t); try { h = Review.sourceHTML(cur.t, LG.T) } catch {} src.innerHTML = h; src.hidden = false; src.classList.add('worked') }
-  else { src.hidden = true; src.innerHTML = ''; src.classList.remove('worked') }
+  LS.holes = []; LS.segs = []; LS.mode = 'whole'; CH.list = []; CH.items = []; CH.steps = []; CH.i = -1;
+  $('ln-opts').hidden = true; $('src').classList.remove('asm', 'worked'); $('inp').readOnly = false;
+  const guided = LS.stage === 'worked' || LS.stage === 'faded' || ex.ask;
+  LS.ink = false;
+  $('eq').classList.remove('ink', 'done'); $('src').hidden = true; $('src').innerHTML = '';
+  $('learn').hidden = false; $('lmir').hidden = false;
+  $('tag').textContent = learnTag(); $('b-skip').firstChild.textContent = 'show answer';
+  $('inp').placeholder = STAGE_PH[LS.stage] || PH0;
+  if (guided && chunkSetup()) return;
+  if (LS.stage === 'worked' || LS.stage === 'faded') LS.stage = 'recall';
   $('learn').hidden = false; $('lmir').hidden = false;
   $('tag').textContent = learnTag();
   $('inp').placeholder = STAGE_PH[LS.stage] || PH0;
 }
 // faded: the answer box starts with the source minus the gaps; the caret waits at the first gap
 function learnStart(){
+  if (LS.mode === 'chunks') return stepShow();
   if (LS.stage === 'faded' && LS.holes.length){
     const t = cur.t, H = LS.holes.slice().sort((a, b) => a[0] - b[0]), segs = []; let p = 0;
     for (const [s, e] of H){ segs.push(t.slice(p, s)); p = e }
@@ -2114,6 +2119,7 @@ function gapsNow(v){
 }
 function learnInput(){
   if (!learn() || !cur || !LG.T) return;
+  if (LS.mode === 'chunks') return chunkLive();
   const v = $('inp').value;
   LG.I = TexStruct.build(v); LG.M = TexStruct.match(LG.T, LG.I, fragKey);
   if (!LG.selStack.length || LG.selStack.v !== v) LG.selStack = [];
@@ -2132,7 +2138,7 @@ function inputAt(c){
   return best;
 }
 function learnFollow(){
-  if (!learn() || !cur || !LG.M) return;
+  if (!learn() || !cur || !LG.M || LS.mode === 'chunks') return;
   const T = LG.T, I = LG.I, M = LG.M;
   let f = -1, slot = -1;
   if (LN.pin != null) f = LN.pin;
@@ -2212,6 +2218,7 @@ function learnExplain(){
 // the answer box's mirrored layer: the same text, coloured by structure (by correctness only where the stage gives feedback)
 function learnPaint(){
   const mir = $('lmir'), el = $('inp');
+  if (learn() && LS.mode === 'chunks'){ mir.innerHTML = `<span class="hd">${esc(el.value)}</span>\u200b`; mir.style.height = el.offsetHeight + 'px'; mir.scrollTop = el.scrollTop; return }
   if (!learn() || !LG.I){ mir.innerHTML = ''; return }
   const I = LG.I, M = LG.M, v = I.src, cls = new Array(I.toks.length).fill('');
   const okNode = new Uint8Array(I.N.length);
@@ -2242,6 +2249,7 @@ function learnPaint(){
 function skillOK(){ const out = new Map(); for (const [id, ns] of LS.K) out.set(id, ns.every(n => LG.M.tS[n] === 2)); return out }
 // a check (↵) in the unguided stages: the first one is the attempt that counts; after it the drawing is inked
 function learnCheck(){
+  if (LS.mode === 'chunks') return chunkCheck();
   if (!LG.M || !cur || LS.stage === 'worked' || LS.stage === 'faded' && LS.checks) return;
   LS.checks++;
   const st = skillOK(); if (!LS.first) LS.first = st;
@@ -2253,6 +2261,7 @@ function learnCheck(){
 }
 // the hint ladder: each press gives the next rung and marks the skills it touched as assisted
 function learnHint(){
+  if (LS.mode === 'chunks') return chunkHint();
   if (!LG.M || !cur) return;
   const T = LG.T, M = LG.M, open = [...LS.K.entries()].filter(([, ns]) => !ns.every(n => M.tS[n] === 2));
   const touch = ids => { for (const id of ids) LS.touched.add(id) };
@@ -2292,6 +2301,200 @@ function learnHint(){
   round.hints++; streak = 0; LS.nh++; LS.hintMsg = h;
   for (const id of LS.touched) if (id.startsWith('c:')) LN.assist.add(id.slice(2));
   markStart(); learnFollow(); upd(); focusIn();
+}
+// ---- guided exercises (micro-1): the expression is taught chunk by chunk, each chunk highlighted in the drawing and
+// practised with a micro-exercise suited to the player (micro.js); finished chunks are assembled into the line under
+// the drawing and inked. Keyboard: 1–4 choose, ↵ check, tab hint, esc show this piece, alt+↵ type the whole expression.
+const CH = {list: [], i: -1, steps: [], j: 0, done: new Set(), items: [], tries: 0, hinted: false, hr: 0, mcLeft: 1, sel: 0, wrong: new Set(), busy: false};
+const STEP_TAG = {identify: 'recognise', predict: 'predict the drawing', complete: 'complete it', repair: 'repair it', build: 'build it', combine: 'put it together', choice: 'welcome'};
+const curStep = () => LS.mode === 'chunks' ? CH.steps[CH.j] || null : null;
+const curChunk = () => CH.list[CH.i] || null;
+const chunkOverlap = (c, n) => !(n.e <= c.s || n.s >= c.e);
+function chunkSetup(){
+  const M = TM();
+  const levelOf = ids => { let L = 1, fresh = false; for (const id of ids){ const r = M.sk[id]; L = Math.min(L, r ? r.L : Tutor.BKT.L0); if (!r || !r.n) fresh = true } return {L: ids.length ? L : 1, fresh} };
+  CH.list = Micro.chunks(LG.T, LS.K, levelOf, LS.ex.focus);
+  CH.done = new Set(); CH.items = []; CH.mcLeft = 1; CH.i = -1; CH.steps = []; CH.j = 0; CH.busy = false;
+  if (!CH.list.length && !LS.ex.ask){ LS.mode = 'whole'; LS.stage = 'recall'; return false }
+  LS.mode = 'chunks'; LS.ink = true; $('eq').classList.add('ink');
+  $('src').hidden = false; $('src').classList.remove('worked'); $('src').classList.add('asm');
+  if (LS.ex.ask){ CH.steps = [{type: 'choice', opts: ['I am new to LaTeX: teach me step by step', 'I know some LaTeX: let me show it'], answer: -1}]; CH.j = 0; stepShow(); return true }
+  chunkNext();
+  return true;
+}
+function chunkNext(){
+  if (CH.j + 1 < CH.steps.length && CH.i >= 0){ CH.j++; return stepShow() }
+  CH.i++; CH.j = 0;
+  if (CH.i >= CH.list.length) return chunkFinish();
+  const c = CH.list[CH.i];
+  CH.steps = Micro.steps(c, {render: kh, mcLeft: CH.mcLeft});
+  stepShow();
+}
+function stepShow(){
+  const st = curStep(), c = curChunk(), el = $('inp');
+  CH.tries = 0; CH.hinted = false; CH.hr = 0; CH.wrong = new Set(); CH.sel = 0; LS.hintMsg = '';
+  if (st.type === 'identify' || st.type === 'predict') CH.mcLeft--;
+  let v = '', caret = 0;
+  if (st.type === 'complete'){ v = st.pre; caret = st.caret }
+  else if (st.type === 'repair'){ v = st.bad; caret = v.length }
+  el.value = v; prevVal = v; ES.prev = v; lastLen = v.length; el.rows = 1; el.readOnly = false;
+  el.setSelectionRange(caret, caret);
+  el.placeholder = Micro.MC(st.type) ? `press ${st.opts.map((_, k) => k + 1).join(', ')} to choose` : st.type === 'build' || st.type === 'combine' ? 'type the LaTeX for the highlighted piece · ↵ checks' : 'edit it · ↵ checks';
+  $('pv').innerHTML = v && kh(v) ? kh(v).replace('class="katex-display"', 'class=""') : '';
+  $('tag').textContent = `${STEP_TAG[st.type]}${c ? ` · piece ${CH.i + 1} of ${CH.list.length}` : ''}${LS.ex.focus ? ' · ' + Tutor.label(LS.ex.focus) : ''}`;
+  $('b-skip').firstChild.textContent = 'show piece';
+  chunkPaint(); stepPrompt(); learnPaint();
+}
+// the prompt for the current micro-exercise; beginners also get a line on what the command does
+function stepPrompt(){
+  const st = curStep(), c = curChunk();
+  const what = c ? TexStruct.kindName(LG.T.N[c.node]) : '';
+  const head = c?.head, ex = head && EXPLAIN[head] ? EXPLAIN[head].replace(/:\s*\\.*$/, '') : '';
+  let h = '';
+  if (st.type === 'choice') h = 'Before we start:';
+  else if (st.type === 'identify') h = 'Which command draws the highlighted piece?';
+  else if (st.type === 'predict') h = `Which drawing does <code>${esc(c.src)}</code> give?`;
+  else if (st.type === 'complete') h = `Complete the ${esc(st.role)}${what && !/^(scripts|limits)$/.test(what) ? ' of this ' + esc(what) : ''}.` + (c.fresh && ex ? ` <span class="k">\\${esc(head)}: ${esc(ex)}</span>` : '');
+  else if (st.type === 'repair') h = 'This LaTeX should draw the highlighted piece but does not (its drawing is under the box). Fix it.';
+  else if (st.type === 'combine') h = 'Put it together: type the highlighted piece. Its inner pieces are in the line above.';
+  else h = 'Type the LaTeX for the highlighted piece.';
+  $('ln-exp').innerHTML = (LS.hintMsg ? LS.hintMsg + '<br>' : '') + h;
+  const O = $('ln-opts');
+  if (Micro.MC(st.type)){
+    O.hidden = false;
+    O.innerHTML = st.opts.map((o, k) => `<button data-i="${k}" class="${CH.wrong.has(k) ? 'no' : ''}${k === CH.sel ? ' sel' : ''}" tabindex="-1"><kbd>${k + 1}</kbd> ${st.type === 'predict' ? kinline(o.src) : st.type === 'identify' ? `<code>${esc(o)}</code>` : esc(o)}</button>`).join('');
+  } else { O.hidden = true; O.innerHTML = '' }
+  const s = Tutor.summary(TM(), Date.now());
+  $('ln-mast').innerHTML = `${s.acquired} skills mastered · ${s.by.learning + s.by.practising} in progress · ${s.due.length} reviews due` + (st.type !== 'choice' ? ' · <span class="k">alt+↵ type the whole expression yourself</span>' : '');
+}
+// the drawing (finished and given parts inked, the current piece outlined) and the assembled line
+function chunkPaint(){
+  const T = LG.T, c = curChunk();
+  const pending = CH.list.filter((x, i) => !CH.done.has(i));
+  for (const [h, t] of LG.hOf){ const el = nodeEl(h); if (!el) continue; const n = T.N[t]; el.classList.toggle('ok', !pending.some(x => chunkOverlap(x, n))) }
+  $('eq').querySelectorAll('.bok').forEach(x => x.classList.remove('bok'));
+  $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk'));
+  if (c) for (const el of drawnEls(c.node)) el.classList.add('lk');
+  $('eq').classList.toggle('done', CH.i >= CH.list.length);
+  const runs = Micro.assembled(cur.t, CH.list, CH.done, CH.i);
+  $('src').innerHTML = runs.map(r => r.cls === 'cur' ? '<span class="box cur"></span>' : r.cls === 'todo' ? '<span class="box"></span>' : `<span class="${r.cls}">${esc(r.t)}</span>`).join('');
+}
+const chunkRight = (v, c) => { const a = canonOf(v.trim()), b = canonOf(c.src); return a.ok && b.ok ? a.key === b.key : norm(v).replace(/\s+/g, '') === norm(c.src).replace(/\s+/g, '') };
+// typing steps: accepted as soon as the piece is right (equivalent spellings count)
+function chunkLive(){
+  const st = curStep(), c = curChunk(); learnPaint();
+  if (!st || !c || Micro.MC(st.type) || CH.busy) return;
+  if (chunkRight($('inp').value, c)) chunkCorrect();
+}
+function chunkCheck(){
+  const st = curStep(), c = curChunk(); if (!st || !c || Micro.MC(st.type) || CH.busy) return;
+  const v = $('inp').value;
+  if (chunkRight(v, c)) return chunkCorrect();
+  CH.tries++;
+  let why = '';
+  if (!v.trim()) why = 'nothing typed yet';
+  else if (!kh(v)) why = 'this does not draw yet: check the braces and the command names';
+  else {
+    try {
+      const T = TexStruct.build(c.src), I = TexStruct.build(v), M = TexStruct.match(T, I, fragKey), top = T.N[T.root].kids.length === 1 ? T.N[T.root].kids[0] : T.root;
+      const parts = M.tS[top] === 1 ? TexStruct.missing(T, I, M, top) : [];
+      why = parts.length ? parts.slice(0, 3).map(p => partText(p)).join(' · ') : 'it draws something else (compare the preview with the highlighted piece)';
+    } catch { why = 'it draws something else' }
+  }
+  LS.hintMsg = `<span class="err">not yet:</span> ${esc(why)}${CH.tries >= 2 ? ' <span class="k">· tab for a hint, esc to see this piece</span>' : ''}`;
+  stepPrompt();
+}
+function chunkChoose(k){
+  const st = curStep(); if (!st || !Micro.MC(st.type) || CH.busy || k < 0 || k >= st.opts.length || CH.wrong.has(k)) return;
+  if (st.type === 'choice'){ return placementChoice(k) }
+  if (k === st.answer){
+    const o = st.opts[k], c = curChunk();
+    const head = st.type === 'identify' ? String(o).slice(1) : c.head, ex = head && EXPLAIN[head] ? EXPLAIN[head] : '';
+    return chunkCorrect(st.type === 'identify' ? `right: <code>${esc(o)}</code>${ex ? ' · ' + esc(ex) : ''}` : 'right');
+  }
+  CH.tries++; CH.wrong.add(k);
+  const o = st.opts[k];
+  LS.hintMsg = st.type === 'identify' ? `<span class="err">not that one:</span> <code>${esc(o)}</code>${EXPLAIN[String(o).slice(1)] ? ' · ' + esc(EXPLAIN[String(o).slice(1)]) : ''}`
+    : `<span class="err">not that one:</span> that drawing comes from <code>${esc(o.src)}</code>`;
+  stepPrompt();
+}
+function chunkCorrect(msg){
+  const st = curStep(), c = curChunk(); if (!st || !c) return;
+  CH.busy = true;
+  const ev0 = Micro.EVIDENCE[st.type], ev = CH.hinted && ev0 === 'recall' ? 'assisted' : ev0, ok = CH.tries === 0 && !CH.hinted;
+  for (const id of c.skills) CH.items.push({id, ev, ok, legacy: id.startsWith('c:') && (mast2()[id.slice(2)]?.st || 0) >= 1});
+  if (CH.j + 1 >= CH.steps.length) CH.done.add(CH.i);
+  lastMsg = ''; note(msg ? '' : 'right'); if (msg) $('msg').innerHTML = msg;
+  const at = cur.attempt;
+  // a short beat so the inked piece and the message are seen, then straight on (no button to press)
+  chunkPaint();
+  setTimeout(() => { if (!cur || cur.attempt !== at || G.state !== 'ACTIVE' || LS.mode !== 'chunks') return; CH.busy = false; chunkNext() }, Micro.MC(st.type) ? 650 : 280);
+}
+// esc: show this piece (a failure for its skills), assemble it and go on
+function chunkReveal(){
+  const st = curStep(), c = curChunk(); if (!st || CH.busy) return;
+  if (st.type === 'choice') return placementChoice(0);
+  const ev = Micro.EVIDENCE[st.type];
+  for (const id of c.skills) CH.items.push({id, ev, ok: false});
+  CH.done.add(CH.i); CH.j = CH.steps.length;
+  lastMsg = ''; $('msg').innerHTML = `this piece: <code>${esc(c.src)}</code>`;
+  chunkPaint(); chunkNext();
+}
+function chunkHint(){
+  const st = curStep(), c = curChunk(); if (!st || !c || CH.busy) return;
+  CH.hinted = true; round.hints++; LS.nh++;
+  if (Micro.MC(st.type)){
+    const k = st.opts.findIndex((_, i) => i !== st.answer && !CH.wrong.has(i));
+    if (k >= 0){ CH.wrong.add(k); LS.hintMsg = '<span class="k">one wrong choice taken away</span>' }
+  } else if (CH.hr === 0){
+    const tp = templateOf(c.node);
+    LS.hintMsg = st.type === 'repair' ? `<span class="k">what is wrong</span> ${esc(st.why)}` : `<span class="k">${esc(TexStruct.kindName(LG.T.N[c.node]))}</span>${tp ? ` <code>${esc(tp)}</code>` : ''}`;
+    CH.hr = 1;
+  } else {
+    LS.hintMsg = `<span class="k">the source of this piece</span> <code>${esc(c.src)}</code>`;
+    revealedList.push(c.src); drawHintline();
+  }
+  for (const id of c.skills) LS.touched.add(id);
+  stepPrompt(); upd(); focusIn();
+}
+// every piece done: the whole expression is assembled; it is accepted like any answer
+function chunkFinish(){
+  CH.i = CH.list.length; chunkPaint();
+  const el = $('inp'); el.value = cur.t; prevVal = cur.t; ES.prev = cur.t;
+  $('ln-opts').hidden = true; $('ln-exp').innerHTML = 'assembled';
+  solve();
+}
+// alt+↵: skip the steps and type the whole expression (evidence as recall for the pieces not done yet)
+function chunkWhole(){
+  if (LS.mode !== 'chunks' || CH.busy) return;
+  LS.mode = 'whole'; LS.stage = LS.ex.ask ? 'placement' : 'recall'; LS.ink = false; LS.first = null; LS.checks = 0;
+  $('ln-opts').hidden = true; $('src').hidden = true; $('src').classList.remove('asm');
+  $('eq').classList.remove('ink'); $('eq').querySelectorAll('.ok,.lk').forEach(x => x.classList.remove('ok', 'lk')); $('b-skip').firstChild.textContent = 'show answer';
+  const el = $('inp'); el.value = ''; prevVal = ''; ES.prev = '';
+  el.placeholder = STAGE_PH.recall; LS.hintMsg = ''; LS.msg = '';
+  $('tag').textContent = learnTag();
+  learnInput(); focusIn();
+}
+// the first time: new players start guided; players who know some LaTeX show it on unseen expressions first
+function placementChoice(k){
+  const M = TM(); M.asked = true;
+  if (k === 1){ M.placement = 2; save(); LS.ex.ask = true; chunkWhole(); note('show what you know: type it from memory, ↵ checks') }
+  else { save(); LS.ex.ask = false; CH.mcLeft = 1; CH.steps = []; CH.i = -1; if (!CH.list.length){ LS.ex.ask = false; chunkWhole(); return } chunkNext() }
+}
+$('ln-opts').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ chunkChoose(+b.dataset.i); focusIn() } });
+function chunkKey(e){
+  const st = curStep(); if (!st) return false;
+  if (e.key === 'Enter' && e.altKey){ e.preventDefault(); chunkWhole(); return true }
+  if (Micro.MC(st.type)){
+    if (/^[1-9]$/.test(e.key)){ e.preventDefault(); chunkChoose(+e.key - 1); return true }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft'){ e.preventDefault(); const n = st.opts.length; CH.sel = (CH.sel + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : n - 1)) % n; stepPrompt(); return true }
+    if (e.key === 'Enter'){ e.preventDefault(); chunkChoose(CH.sel); return true }
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey){ e.preventDefault(); return true }   // a choice step takes no typing
+    if (e.key === 'Backspace' || e.key === 'Delete'){ e.preventDefault(); return true }
+    return false;
+  }
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing){ e.preventDefault(); chunkCheck(); return true }
+  return false;
 }
 // ---- learn editing aids (all optional; plain typing always works)
 const insertText = s => { const el = $('inp'); el.focus({preventScroll: true}); if (!document.execCommand('insertText', false, s)) { el.setRangeText(s, el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new InputEvent('input', {inputType: 'insertText', data: s, bubbles: true})) } };
@@ -2361,15 +2564,20 @@ function tutorRecord(kind, now = Date.now()){
   const legacy = id => id.startsWith('c:') && (mast2()[id.slice(2)]?.st || 0) >= 1;
   const inGap = ns => LS.holes.some(([s, e]) => ns.some(n => LG.T.N[n].s >= s && LG.T.N[n].e <= e));
   const items = [];
-  for (const [id, ns] of LS.K){
+  // guided: the micro-exercises' evidence; skills taught by none of them were given, so they get none
+  if (LS.mode === 'chunks') items.push(...CH.items);
+  const covered = new Set(CH.items.map(x => x.id));
+  if (LS.mode !== 'chunks') for (const [id, ns] of LS.K){
+    if (covered.has(id)) continue;
     const end = solved || fin.get(id), atFirst = first ? !!first.get(id) : end, hinted = LS.touched.has(id);
     let ev, ok;
     if (LS.stage === 'worked'){ ev = 'copy'; ok = end }
     else if (LS.stage === 'faded'){ if (!inGap(ns)){ ev = 'copy'; ok = end } else { ev = 'assisted'; ok = !hinted && (first ? first.get(id) : end) } }
     else if (hinted){ ev = 'assisted'; ok = end }
-    else { ev = LS.stage !== 'recall' && LS.ex?.whole && M.sk[id]?.n ? 'transfer' : 'recall'; ok = first ? atFirst : end }
+    else { ev = LS.stage === 'placement' ? 'transfer' : LS.stage !== 'recall' && LS.ex?.whole && M.sk[id]?.n ? 'transfer' : 'recall'; ok = first ? atFirst : end }
     items.push({id, ev, ok: !!ok, legacy: legacy(id)});
   }
+  if (LS.mode === 'whole') items.unshift(...CH.items);
   const out = Tutor.record(M, items, now, {stage: LS.stage, focus: LS.ex?.focus, solved, firstTry: solved && !LS.nh && !LS.checks, hints: LS.nh, ctx: LS.ex?.ctx});
   save(); lstatsPaint();
   return out;
@@ -2392,16 +2600,20 @@ async function drawLearn(){
   const M = TM(), now = Date.now();
   if (round && !round.lsnap){ round.lsnap = {}; for (const [id, r] of Object.entries(M.sk)) round.lsnap[id] = Tutor.statusOf(r); round.lsince = now }
   const freq = learnFreq(), avail = new Set(freq.keys()), common = id => (freq.get(id) || 0) / Math.max(1, LP.n);
+  const ask = !M.asked && !Object.keys(M.sk).length;
   for (let tries = 0; tries < 6 && avail.size; tries++){
-    const P = Tutor.plan(M, now, avail, common); if (!P) break;
+    let P = Tutor.plan(M, now, avail, common); if (!P) break;
+    // placement: a player who said they know some LaTeX shows it on unseen expressions before any teaching
+    if (M.placement > 0 && P.stage !== 'review'){ const f = [...avail].filter(id => !Tutor.mastered(M.sk[id])).sort((a, b) => common(b) - common(a))[tries] || P.focus; P = {focus: f, stage: 'placement', why: 'placement'} }
     const sample = []; for (let k = 0; k < 1500 && pool.length; k++){ const x = pool[Math.random() * pool.length | 0]; sample.push({e: norm(x.e), p: x.p, src: x}) }
     const C = Tutor.candidates(M, P, sample, {drawable: f => !!kh(f), max: 30});
     if (!C.length){ avail.delete(P.focus); continue }
     const pick = C[Math.floor(Math.random() * Math.min(3, C.length))], x = pick.x.src;
-    Tutor.remember(M, {e: pick.e, x: pick.x, focus: P.focus, intro: P.intro});
+    Tutor.remember(M, {e: pick.e, x: pick.x, focus: P.focus, intro: P.intro && P.stage !== 'placement'});
+    if (P.stage === 'placement') M.placement--;
     const ratio = pick.e.length / Math.max(1, norm(x.e).length);
     return {e: pick.e, p: x.p, T: pick.whole ? x.T : Math.max(1, x.T * ratio), k: x.k, id: x.id, sid: pick.whole ? x.sid : null, h: pick.whole ? x.h : null, q: pick.whole ? x.q : undefined, lic: x.lic,
-      ex: {stage: P.stage, focus: P.focus, why: P.why, whole: pick.whole, ctx: pick.ctx}};
+      ex: {stage: P.stage, focus: P.focus, why: P.why, whole: pick.whole, ctx: pick.ctx, ask}};
   }
   const x = pickAdaptive(runCfg.im, null);
   if (x){ x.ex = {stage: 'recall', focus: null, whole: true}; Tutor.remember(M, {e: norm(x.e), x, focus: null}) }
@@ -2432,7 +2644,7 @@ function learnResults(){
   h.push(`<p><b>needs work</b> ${s.weak.length ? s.weak.map(lab).join(' · ') : '<span class="k">nothing stands out yet</span>'}</p>`);
   h.push(`<p><b>coming back for review</b> ${s.due.length ? `${s.due.length} due now · ` : ''}${s.upcoming.length ? s.upcoming.map(u => `${lab(u.id)} <span class="k">${daysText(u.due - now)}</span>`).join(' · ') : '<span class="k">nothing scheduled yet</span>'}</p>`);
   h.push(`<p class="k">measured on exercises you had not seen: right first time ${frac(m.unseen.firstTry, m.unseen.n)} this session (${frac(all.unseen.firstTry, all.unseen.n)} overall) · unseen whole expressions ${frac(m.transfer.firstTry, m.transfer.n)} · recall a day or more later ${frac(all.delayed.ok, all.delayed.n)} overall</p>`);
-  h.push(`<p class="k">exercises this session: ${['worked', 'faded', 'recall', 'transfer', 'review'].filter(k => byStage[k]).map(k => `${byStage[k]} ${STAGE_TAG[k]}`).join(' · ') || 'none'} · tutorials finished ${m.tutorials.done} of ${m.tutorials.n} (practice, not a measure of learning) · ${s.acquired} skills mastered in all, ${s.by.retained} of them recalled after a delay</p>`);
+  h.push(`<p class="k">exercises this session: ${[['worked', 'guided, early'], ['faded', 'guided, harder'], ['placement', 'placement'], ['recall', 'from memory'], ['transfer', 'unseen expression'], ['review', 'review']].filter(([k]) => byStage[k]).map(([k, w]) => `${byStage[k]} ${w}`).join(' · ') || 'none'} · tutorials finished ${m.tutorials.done} of ${m.tutorials.n} (practice, not a measure of learning) · ${s.acquired} skills mastered in all, ${s.by.retained} of them recalled after a delay</p>`);
   $('r-learn').innerHTML = h.join('');
 }
 $('learn').addEventListener('click', e => { if (e.target.id === 'ln-tog'){ LN.explain = !LN.explain; store.lnExplain = LN.explain; save(); learnFollow(); focusIn() } });
@@ -2440,13 +2652,13 @@ $('learn').addEventListener('click', e => { if (e.target.id === 'ln-tog'){ LN.ex
 const targetOfEl = el => { for (let x = el; x && x !== $('eq'); x = x.parentElement){ if (x.dataset?.h != null && LG.hOf?.has(+x.dataset.h)) return LG.hOf.get(+x.dataset.h) } return -1 };
 // (in the unguided stages, before a check, the drawing does not say which typed piece stands for which drawn one)
 function srcLight(t){ const S = $('src'); S.querySelectorAll('.tk.lk').forEach(x => x.classList.remove('lk')); if (t < 0 || S.hidden || !LG.T) return; const n = LG.T.N[t]; S.querySelectorAll('.tk').forEach(x => { const k = LG.T.toks[+x.dataset.t]; if (k && k.s >= n.s && k.e <= n.e) x.classList.add('lk') }) }
-$('eq').addEventListener('pointermove', e => { if (!learn() || hintMode || LN.pin != null || !LG.T || !LS.ink) return; const t = targetOfEl(e.target); if (t < 0 || t === LG.hover) return; LG.hover = t; $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk')); for (const el of drawnEls(t)) el.classList.add('lk'); srcLight(t); learnPaint() });
-$('eq').addEventListener('pointerleave', () => { if (learn()){ LG.hover = -1; srcLight(-1); learnFollow() } });
+$('eq').addEventListener('pointermove', e => { if (!learn() || hintMode || LN.pin != null || !LG.T || !LS.ink || LS.mode === 'chunks') return; const t = targetOfEl(e.target); if (t < 0 || t === LG.hover) return; LG.hover = t; $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk')); for (const el of drawnEls(t)) el.classList.add('lk'); srcLight(t); learnPaint() });
+$('eq').addEventListener('pointerleave', () => { if (learn() && LS.mode !== 'chunks'){ LG.hover = -1; srcLight(-1); learnFollow() } });
 // worked example: pointing at a piece of the source lights up what it draws
 const srcNode = el => { const tk = el?.closest?.('.tk'); if (!tk || !LG.T) return -1; let n = LG.T.owner[+tk.dataset.t]; while (n != null && n >= 0 && !drawnEls(n).length) n = LG.T.N[n].par; return n ?? -1 };
-$('src').addEventListener('pointermove', e => { if (!learn() || LS.stage !== 'worked' || !LG.T) return; const t = srcNode(e.target); if (t === LG.hover) return; LG.hover = t; $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk')); for (const el of drawnEls(t)) el.classList.add('lk'); srcLight(t) });
-$('src').addEventListener('pointerleave', () => { if (learn() && LS.stage === 'worked'){ LG.hover = -1; srcLight(-1); learnFollow() } });
-$('eq').addEventListener('click', e => { if (!learn() || hintMode || !LG.T || !LS.ink) return; const t = targetOfEl(e.target); LN.pin = LN.pin === t || t < 0 ? null : t; learnFollow() });
+$('src').addEventListener('pointermove', e => { if (!learn() || LS.stage !== 'worked' || LS.mode === 'chunks' || !LG.T) return; const t = srcNode(e.target); if (t === LG.hover) return; LG.hover = t; $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk')); for (const el of drawnEls(t)) el.classList.add('lk'); srcLight(t) });
+$('src').addEventListener('pointerleave', () => { if (learn() && LS.stage === 'worked' && LS.mode !== 'chunks'){ LG.hover = -1; srcLight(-1); learnFollow() } });
+$('eq').addEventListener('click', e => { if (!learn() || hintMode || !LG.T || !LS.ink || LS.mode === 'chunks') return; const t = targetOfEl(e.target); LN.pin = LN.pin === t || t < 0 ? null : t; learnFollow() });
 
 // ---------------------------------------------------------------- wide equations: scroll indicator
 function eqBar(){
@@ -2624,7 +2836,7 @@ $('prof').addEventListener('keydown', e => { if (e.key === 'Escape'){ e.preventD
 
 // standalone builds (static hosting, no Claude room service) say so on the multiplayer page instead of offering rooms
 if (window.LTX_STANDALONE && !window.LTX_RELAY){ document.body.classList.add('standalone'); $('mp-off').hidden = false }
-window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: (v, at) => matches(v, at), eq: () => ({EQ, warm: eqWarm, get last(){ return eqLast }, loadShard}), get LN(){ return LN }, survLimit, survTarget, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), tutorRecord: (k, n) => tutorRecord(k, n), Tutor, TM, get LS(){ return LS }, learnCheck: () => learnCheck(), drawLearn: () => drawLearn(), gapsNow: v => gapsNow(v), learnResults: () => learnResults(),
+window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: (v, at) => matches(v, at), eq: () => ({EQ, warm: eqWarm, get last(){ return eqLast }, loadShard}), get LN(){ return LN }, survLimit, survTarget, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), tutorRecord: (k, n) => tutorRecord(k, n), Tutor, TM, get LS(){ return LS }, learnCheck: () => learnCheck(), CH, Micro, chunkChoose: k => chunkChoose(k), setSteps: a => { CH.steps = a; CH.j = 0; stepShow() }, chunkWhole: () => chunkWhole(), curStep: () => curStep(), curChunk: () => curChunk(), drawLearn: () => drawLearn(), gapsNow: v => gapsNow(v), learnResults: () => learnResults(),
   // test hook: replace the current target in place (same attempt) and rebuild its hint map
   testTarget(t, xc){ cur.raw = t; cur.t = norm(t); cur.ck = canonOf(cur.t); cur.EQ = eqEngine() ? EQ.prepare({src: cur.t, xc: !!xc, q: !xc}) : null; cur.toks = cmdTokens(cur.t); cur.errTok = new Set(); pos = 0; kx(cur.t, $('gT')); tSig = sig($('gT')); setupHints(); hintArm = null; return {mapOK, n: A ? A.spans.length : 0} },
   fresh(t, ex){ this.testTarget(t); cur.ex = ex || {stage: 'worked', focus: null, whole: true}; $('inp').value = ''; $('inp').rows = 1; ES = Editor.session(); prevVal = ''; revealed = new Uint8Array(cur.t.length); revealedList.length = 0; if (learn()) { learnSetup(); learnStart() } else { LG.T = null } return cur.t },

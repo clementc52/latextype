@@ -12,14 +12,16 @@
  *                 k:font-arg, k:text, k:operatorname, k:stack, k:labelled-arrow, k:prime
  *
  * Exercise stages (worked-example fading, then retrieval practice):
- *   worked    the source is shown, structured; the player retypes it with live feedback      evidence: copy
- *   faded     the source is shown with the focus structures cut out; the player fills them    evidence: assisted
+ *   worked    guided: the expression is taught chunk by chunk with micro-exercises (micro.js) suited to a novice
+ *   faded     guided: the same, with harder micro-exercises (repair, build from the drawing, combine)
  *   recall    the drawing only; feedback only when the player asks for a check; hints on demand
  *   transfer  an unseen whole research expression that uses the skill among others
  *   review    a skill whose spaced review is due (FSRS), on a new expression
- * Evidence per skill and attempt: copy, assisted (faded gap, or a hint touched the skill), recall, transfer,
- * retention (recalled one day or more after it was last practised); each is a success or a failure.
- *
+ *   placement an unseen whole expression offered to a player who says they know some LaTeX (skips the basics)
+ * Evidence per skill and attempt: copy, recognize (multiple choice), assisted (gap filled or source repaired, or a
+ * hint touched the skill), recall, transfer, retention (recalled one day or more after it was last practised); each
+ * is a success or a failure. Copying and recognising never count as knowing how to write a skill.
+
  * Learner model per skill (both models were checked before adoption; see README and tools/tutor/):
  *   BKT  P(known) after each piece of evidence, with fixed parameters per evidence type that satisfy
  *        1 − slip ≥ guess (no fitted parameters: there is no learner data yet). Copying is a learning
@@ -94,7 +96,7 @@
   // learn from the opportunity. Copying (source visible) is not an observation of knowledge: only T applies.
   const BKT = {
     L0: .1, L0familiar: .3,
-    copy: {T: .05}, assisted: {G: .4, S: .1, T: .08}, recall: {G: .2, S: .1, T: .12}, transfer: {G: .15, S: .1, T: .1}, retention: {G: .15, S: .1, T: .1},
+    copy: {T: .05}, recognize: {T: .03}, assisted: {G: .4, S: .1, T: .08}, recall: {G: .2, S: .1, T: .12}, transfer: {G: .15, S: .1, T: .1}, retention: {G: .15, S: .1, T: .1},
     mastered: .95, forget: true, Smem: 1
   };
   function bkt(L, ev, ok){
@@ -130,7 +132,7 @@
     return M;
   }
   function rec(M, id, legacy){
-    return M.sk[id] || (M.sk[id] = {L: legacy ? BKT.L0familiar : BKT.L0, ev: {copy: 0, assisted: 0, recall: 0, transfer: 0, retention: 0, fail: 0}, n: 0, fs: null, first: null, last: null, lastPractice: null, ctx: []});
+    return M.sk[id] || (M.sk[id] = {L: legacy ? BKT.L0familiar : BKT.L0, ev: {copy: 0, recognize: 0, assisted: 0, recall: 0, transfer: 0, retention: 0, fail: 0}, n: 0, fs: null, first: null, last: null, lastPractice: null, ctx: []});
   }
   const mastered = r => !!r && r.L >= BKT.mastered && r.ev.transfer > 0;
   const retained = r => mastered(r) && r.ev.retention > 0;
@@ -149,10 +151,12 @@
       // recall of the skill's memory (FSRS once it has one, else a weak default memory) before the new evidence
       if (BKT.forget && gapDays >= .5) r.L = Math.max(BKT.L0, r.L * R(gapDays, r.fs ? r.fs.S : BKT.Smem));
       r.L = bkt(r.L, ev, it.ok);
-      if (ev !== 'copy'){ if (it.ok) r.ev[ev]++; else r.ev.fail++ } else if (it.ok) r.ev.copy++;
+      // copying and recognising (multiple choice) are learning opportunities, never observations of knowing how to write it
+      const obs = ev !== 'copy' && ev !== 'recognize';
+      if (obs){ if (it.ok) r.ev[ev] = (r.ev[ev] || 0) + 1; else r.ev.fail++ } else if (it.ok) r.ev[ev] = (r.ev[ev] || 0) + 1;
       // memory: starts at the first unassisted success; every later scored use is a review
       const g = !it.ok ? 1 : ev === 'assisted' ? 2 : 3;
-      if (ev !== 'copy'){
+      if (obs){
         if (!r.fs){ if (it.ok && ev !== 'assisted') r.fs = fsrsInit(3, now) }
         else r.fs = fsrsReview(r.fs, g, now);
       }
@@ -166,7 +170,7 @@
   // evaluation measures, kept apart: completion of tutorials is not evidence of learning
   function measures(M, since = 0){
     const L = (M.log || []).filter(x => x.at >= since);
-    const unseen = L.filter(x => x.stage === 'recall' || x.stage === 'transfer' || x.stage === 'review');
+    const unseen = L.filter(x => x.stage === 'recall' || x.stage === 'transfer' || x.stage === 'review' || x.stage === 'placement');
     const ret = []; for (const x of L) for (const [id, ev, ok] of x.items) if (ev === 'retention') ret.push(ok);
     const tut = L.filter(x => x.stage === 'worked' || x.stage === 'faded');
     return {
@@ -224,7 +228,7 @@
   }
 
   // ---------------------------------------------------------------- exercise generation from the bank
-  const LEN = {worked: [6, 70], faded: [8, 90], recall: [5, 80], transfer: [18, 170], review: [10, 170]};
+  const LEN = {worked: [6, 70], faded: [8, 90], recall: [5, 80], transfer: [18, 170], review: [10, 170], placement: [12, 90]};
   const fragKey = s => s.replace(/\s+/g, '');
   /* candidates(M, plan, items, opts): items are bank expressions {e, p, …}. For each one that uses the focus skill,
    * the exercise is a research fragment around one instance of it (worked, faded, recall) or the whole expression
@@ -233,7 +237,7 @@
    * fewest unknowns, the right length, a paper and a context not used recently, and never a fragment seen before. */
   function candidates(M, P, items, opts = {}){
     const seen = new Set(M.seen || []), recent = new Set((M.recentPapers || []).slice(-12)), out = [];
-    const sk = M.sk, [lo, hi] = LEN[P.stage] || LEN.recall, whole = P.stage === 'transfer' || P.stage === 'review';
+    const sk = M.sk, [lo, hi] = LEN[P.stage] || LEN.recall, whole = P.stage === 'transfer' || P.stage === 'review' || P.stage === 'placement';
     const drawable = opts.drawable || (() => true);
     for (const x of items){
       if (!x || typeof x.e !== 'string' || x.e.length > 600) continue;

@@ -110,6 +110,18 @@ body:not(.m-learn) #lmir{display:none}
 body.m-learn #stats{display:none}
 #lstats[hidden]{display:none}
 #r-learn p{margin:6px 0;line-height:1.6}
+#src.asm{font:16px/1.9 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--dim)}
+#src.asm .done{color:var(--hi);transition:color .2s}
+#src.asm .given{color:var(--mid)}
+#src.asm .box{display:inline-block;width:1.4em;height:1em;vertical-align:-.12em;margin:0 2px;border:1px dashed var(--dim);border-radius:2px}
+#src.asm .box.cur{border:1px solid var(--hi);background:rgba(255,255,255,.08)}
+#ln-opts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+#ln-opts[hidden]{display:none}
+#ln-opts button{display:flex;align-items:center;gap:8px;min-height:2.4em;padding:4px 12px;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+#ln-opts button.sel{border-color:var(--mid)}
+#ln-opts button.no{color:var(--dim);text-decoration:line-through;border-color:var(--line)}
+#ln-opts button .katex-display{margin:0}
+#ln-exp .err{color:var(--err)}
 #r-learn code{color:var(--ink)}
 body:not(.m-learn) #copybox{display:none}
 #src .gh{color:var(--dim)}
@@ -335,7 +347,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
 
   <div id="copybox">
    <div id="src" class="idle" hidden></div>
-   <div class="learn" id="learn" hidden aria-live="polite"><span id="ln-exp"></span><span class="k" id="ln-mast"></span></div>
+   <div class="learn" id="learn" hidden aria-live="polite"><span id="ln-exp"></span><div id="ln-opts" role="group" aria-label="choices" hidden></div><span class="k" id="ln-mast"></span></div>
   </div>
   <div class="blind" id="blindbox">
    <div id="lmir" aria-hidden="true" hidden></div>
@@ -363,7 +375,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
    <li>A hint shows part of the source and lowers that equation's credit. The exact cost shows before you reveal anything.</li>
    <li>Skipping costs points and ends your streak. Solving in a row without hints builds a small streak bonus.</li>
    <li>Compete is timed and ranked: no pasting. Survival gives each equation its own time limit that tightens as you go. Three mistakes are allowed and the fourth ends the run; skips and timeouts are mistakes, and hints are off.</li>
-   <li>Learn is untimed and unscored. It moves each skill from worked examples to filling gaps, then typing from memory, then unseen expressions, and brings skills back for review after a delay. Press ↵ to check an answer; hints come one step at a time, only when you ask.</li>
+   <li>Learn is untimed and unscored. It teaches each expression piece by piece with short exercises (recognise, complete, repair, build, combine), then moves each skill to typing from memory, then to unseen expressions, and brings skills back for review after a delay. Keys: 1–3 choose, ↵ checks, tab hints, esc shows the piece, alt+↵ types the whole expression.</li>
    <li>Scores are computed in your browser, so they are not verified.</li>
   </ul></details>
  </main>
@@ -434,6 +446,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
 <script src="struct.js"></script>
 <script src="review.js"></script>
 <script src="tutor.js"></script>
+<script src="micro.js"></script>
 <script src="contest.js"></script>
 <script src="plrate.js"></script>
 <script src="editor.js"></script>

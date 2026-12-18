@@ -1,5 +1,7 @@
 // Browser checks for the interactive answer review (review-1) and the structure-aware editing of learn mode
-// (learn-3 worked-example stage and its editing aids; the staged tutor itself is checked in tools/tutor/t27_tutor.js).
+// (learn-4: its editing aids, in a from-memory exercise after a check, when the drawing is inked; the guided
+// micro-exercises and the tutor are checked in tools/tutor/t27_tutor.js). The learn-3 worked-example hint-line checks
+// were retired with the worked example (git history has them).
 // Serve the repo root (python3 -m http.server 8766) and run: node tools/struct/t26_review_learn.js [url]
 // Real headless Chrome on the real page; no mocks (the standalone build needs none for solo modes).
 const puppeteer = require(process.env.PUPPETEER || '/home/user/work/node_modules/puppeteer-core');
@@ -86,19 +88,18 @@ const NESTED = [
 
   // ------------------------------------------------------------ learn
   await p.click('#g-mode button[data-v=learn]'); await W(1800);
-  ok('learn: a new learner starts with a worked example: source shown, answer box over its structure layer', await ev(() => { const i = document.getElementById('inp'), m = document.getElementById('lmir'); return __ltx.G.state === 'ACTIVE' && !m.hidden && i.offsetWidth > 300 && getComputedStyle(i).opacity === '1' && !document.getElementById('src').hidden && /^worked example/.test(document.getElementById('tag').textContent) }), await ev(() => document.getElementById('tag').textContent));
+  ok('learn: starts with the answer box over its structure layer', await ev(() => { const i = document.getElementById('inp'), m = document.getElementById('lmir'); return __ltx.G.state === 'ACTIVE' && !m.hidden && i.offsetWidth > 300 && getComputedStyle(i).opacity === '1' }));
   const T0 = '\\frac{a}{b+1}=\\sqrt[3]{x_i^2+y}';
   const st = () => ev(() => { const i = document.getElementById('inp'); return {v: i.value, a: i.selectionStart, b: i.selectionEnd, exp: document.getElementById('ln-exp').textContent, ok: [...document.querySelectorAll('#eq [data-h].ok')].map(x => x.textContent.replace(/\u200b/g, '')), lk: [...document.querySelectorAll('#eq .lk')].map(x => x.textContent.replace(/\u200b/g, '')).join('|'), mir: document.getElementById('lmir').textContent} });
-  const fresh = async t => { await ev(t => __ltx.fresh(t), t); await p.focus('#inp'); await W(100) };
+  // a from-memory exercise, checked once while empty: from then on the drawing is inked as the answer grows
+  const fresh = async t => { await ev(t => { __ltx.fresh(t, {stage: 'recall', focus: null, whole: false}); __ltx.learnCheck() }, t); await p.focus('#inp'); await W(100) };
   await fresh(T0);
   let x = await st();
-  ok('learn: before typing, the hint names the next structure and spells out an unlearned command', /next fraction/.test(x.exp) && x.exp.includes('\\frac{}{}'), x.exp);
   ok('learn: the target starts dim (nothing inked)', x.ok.length === 0 && await ev(() => document.getElementById('eq').classList.contains('ink')));
   await p.keyboard.type('\\frac'); await p.keyboard.press('Tab'); await W(80); x = await st();
   ok('learn: Tab after \\frac inserts both empty argument groups, caret in the first', x.v === '\\frac{}{}' && x.a === 6, JSON.stringify(x));
-  ok('learn: the hint lists the empty parts by role', /numerator is empty/.test(x.exp) && /denominator is empty/.test(x.exp), x.exp);
   await p.keyboard.type('a'); await p.keyboard.press('Tab'); await W(80); x = await st();
-  ok('learn: Tab moves to the next argument slot; the finished numerator is inked', x.a === 9 && x.ok.includes('a') && /^fraction: denominator is empty/.test(x.exp), JSON.stringify(x));
+  ok('learn: Tab moves to the next argument slot; the finished numerator is inked', x.a === 9 && x.ok.includes('a'), JSON.stringify(x));
   ok('learn: the slot at the caret is highlighted in the drawing', x.lk === 'b|+|1', x.lk);
   await p.keyboard.down('Shift'); await p.keyboard.press('Tab'); await p.keyboard.up('Shift'); await W(60); x = await st();
   ok('learn: Shift+Tab goes back to the previous slot', x.a === 6, x.a);
@@ -112,11 +113,10 @@ const NESTED = [
   ok('learn: } steps over a closing brace instead of doubling it', x.v.endsWith('{x_{i}}') && x.a === x.v.length - 1, x.v + ' @' + x.a);
   await p.keyboard.type('^{'); await p.keyboard.press('Backspace'); await W(60); x = await st();
   ok('learn: Backspace in an empty {} removes both braces', x.v.endsWith('{x_{i}^}'), x.v);
-  ok('learn: the hint at the caret names the structure there and its missing part (the superscript)', /^scripts: superscript is (missing|empty)/.test(x.exp), x.exp);
   await p.keyboard.type('2+y'); await W(150);
   ok('learn: finishing the expression solves it (checked by the equivalence engine)', await ev(() => __ltx.round.list.at(-1)?.kind === 'solved' && __ltx.round.list.at(-1)?.e === '\\frac{a}{b+1}=\\sqrt[3]{x_i^2+y}'), await ev(() => JSON.stringify(__ltx.round.list.at(-1)?.kind)));
-  const m1 = await ev(() => { const k = __ltx.store.tutor.sk; return ['c:frac', 'c:sqrt', 'f:fractions', 'f:roots', 'f:scripts', 'k:fraction', 'k:root-index', 'k:subsup'].map(id => k[id] ? [k[id].ev.copy, k[id].L] : null) });
-  ok('learner model: a worked example gives copy evidence at command, family and construction level, and copying alone does not raise P(known) past the learning rate', m1.every(r => r && r[0] >= 1 && r[1] < .2), JSON.stringify(m1));
+  const m1 = await ev(() => { const L = __ltx.store.tutor.log.at(-1); return L.items.map(x => x[0] + ':' + x[1] + ':' + x[2]) });
+  ok('learner model: evidence at command, family and construction level (after a failed first check: recall failures)', ['c:frac', 'c:sqrt', 'f:fractions', 'f:roots', 'k:fraction', 'k:root-index'].every(id => m1.includes(id + ':recall:0')), m1.join(' '));
   await W(400);
   // any order, pieces first, frame later
   await fresh(T0); await p.keyboard.type('b+1'); await W(60); x = await st();
@@ -173,7 +173,7 @@ const NESTED = [
     for (const t0x of L){
       const w0 = performance.now(); while (__ltx.G.state !== 'ACTIVE' && performance.now() - w0 < 8000){ if (document.getElementById('over').classList.contains('show')) document.getElementById('r-again').click(); await new Promise(r => setTimeout(r, 20)) }
       out.wait.push(Math.round(performance.now() - w0));
-      __ltx.fresh(t0x); const t = __ltx.cur.t, i = document.getElementById('inp'); let prev = 0;   // the game's normalised form of the source
+      __ltx.fresh(t0x, {stage: 'recall', focus: null, whole: false}); __ltx.learnCheck(); const t = __ltx.cur.t, i = document.getElementById('inp'); let prev = 0;   // the game's normalised form of the source
       for (let k = 1; k <= t.length; k++){
         i.value = t.slice(0, k); const ts = performance.now(); i.dispatchEvent(new InputEvent('input', {inputType: 'insertText', data: t[k - 1], bubbles: true})); out.ms.push(performance.now() - ts);
         const n = document.querySelectorAll('#eq [data-h].ok').length; if (n < prev && !/[\^_{]/.test(t[k - 1])) out.shrink++; prev = n;
