@@ -1,5 +1,5 @@
 // Browser checks for accounts and the TCR gate (acct-1, acct-ui-1), in real headless Chrome on the real page.
-// Part A: the page as deployed today, with no backend configured: TCR-affecting modes must be closed (fail closed)
+// Part A: the page with no backend configured (config.js values blanked by injection): TCR-affecting modes must be closed (fail closed)
 //         while practice, casual survival, casual rooms and Learn stay open. No mocks.
 // Part B: LOCAL EMULATION of the backend (server/test/emu.js): the page's requests to the Supabase URL are answered
 //         by the real Edge Function handlers on a real Postgres with the repository's migration; only Supabase Auth
@@ -17,6 +17,7 @@ const GATE_TEXT = 'This mode contributes to your TeX Competitive Rating (TCR). T
 (async () => {
   const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server']});
   const p = await b.newPage(); await p.setViewport({width: 1280, height: 1000}); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.evaluateOnNewDocument(() => { window.LTX_CONFIG = {supabaseUrl: '', supabaseAnonKey: ''} });
   const ev = (f, a) => p.evaluate(f, a), shot = async n => { if (SHOTS) await p.screenshot({path: `${SHOTS}/${n}.png`}) };
   const vis = sel => ev(s => { const e = document.querySelector(s); return !!e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0 }, sel);
   const gate = () => ev(() => { const g = document.getElementById('gate'); return {shown: document.body.classList.contains('view-gate') && !g.hidden, h: g.querySelector('h2')?.textContent, p: g.querySelector('p')?.textContent.replace(/\s+/g, ' ').trim(),

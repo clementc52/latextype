@@ -1,8 +1,26 @@
 # Backend (accounts and official TCR)
 
-Status: **written and tested locally, not deployed.** Until a Supabase project exists and `config.js` points at it,
-the site has no accounts and every mode that changes the TeX Competitive Rating stays closed (fail closed).
-Practice, casual survival, casual rooms and Learn need no account and are unaffected.
+Status: **deployed 2026-12-18** to the Supabase project `vruywzqztbcuxfnadmro` (region ca-central-1, free tier).
+`config.js` points at it. What exists and what does not:
+
+- Schema: the migration below, applied as is. `rated_items` holds 278,807 expressions (every bank row with a hash, not
+  quarantined, not taken down), the same count `tools/server/load_items.js` gives locally. It was loaded by a one-time
+  Edge Function that read the public shards from the Pages site (`load-items`, now a stub that answers 410).
+- Edge Function `game` (verify_jwt off; it checks sessions itself). The deployed entry point is
+  `supabase/functions/game/index.ts` with its shared imports pointing at this repository at commit `9164991`
+  (raw.githubusercontent.com), so it runs exactly the tested handlers. Redeploy after changing `_shared/`.
+- End-to-end check against the real project with real Supabase Auth (a temporary function, `e2e-check`, now a stub):
+  signed-out requests refused (401); anonymous REST read of `rated_items` refused; unverified email cannot sign in;
+  username required before rated play; one live attempt at a time; wrong answer keeps the item open; correct answer
+  solved by the database clock; replayed answer refused (409); early timeout refused; finish applies one rating event
+  and a second finish does not; export holds no sequence and no email; direct writes to `ratings` and calling
+  `apply_rating` as a user refused; global sign-out revokes the session; delete needs the username and removes every
+  row. Test accounts were deleted afterwards.
+- Not done yet (owner's dashboard): the email templates still send Supabase's default link; they must show the
+  6-digit code (`{{ .Token }}`). Custom SMTP is not set, so the built-in sender only reaches the project's own team
+  members, a few emails an hour. Until SMTP is set up, outside players cannot receive a code.
+- Ranked rooms: the server match service is not built, so ranked modes stay closed for everyone (caps `ranked_*`
+  false) and official TCR stays `unrated` (it needs ranked matches).
 
 ## What is here
 
