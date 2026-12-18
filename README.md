@@ -43,6 +43,20 @@ Before release, every equation in the bank was rendered with both KaTeX and Math
 
 `tools/eqv/` holds the offline tooling. It pins katex 0.16.11, @mathjax/src 4.1.3, @unified-latex 1.8.4, @cortex-js/compute-engine 0.224.0 and fast-check 3.23.2; LaTeXML 0.8.8 was installed separately. Bundled MathJax (`eqv/mj/`) is Apache-2.0. Run `npm ci` there to rebuild the worker bundle (`build_worker.cjs`) or rerun the regression suite (`suite/`). `eqv/verify.cjs` runs the same check in Node for anyone who hosts a server that re-checks ranked answers. This copy has no such server.
 
+## Answer review and learn mode
+
+After a round, the expression history shows the LaTeX source of every expression and opens by itself when the round had mistakes. Click a piece of the source (or press Enter on it) to see what that piece draws in a small popover. Press the up arrow, or click the same piece again, to widen to the structure around it, and the down arrow to narrow back. The left and right arrows move between pieces, and Escape or a click elsewhere closes it (`review.js`).
+
+Learn mode draws the target and lets you build its LaTeX in any order, with any spelling that draws the same. As you type, every finished part of the target turns bright, and a hint line names the structure at the cursor and its parts that are still empty, missing or different. A command you have not learned yet is spelled out; one you have learned is not, and the hint button shows it. Typing aids are optional: Tab after a command fills in its empty argument groups, Tab and Shift+Tab move between argument slots, `{` closes itself, and Alt with the up or down arrow widens or narrows the selection to the structure around the cursor. The answer is still accepted only by the answer checker above. Mastery is kept for each command and for each command family (fractions, roots, scripts, big operators, delimiters, accents, fonts and so on), and the next learn expression is picked to favour what is due for review or still weak.
+
+Both use one structure model (`struct.js`) on top of the game's own tolerant parser (`tex.js`), which keeps exact source positions even for unfinished input. Libraries considered:
+- unified-latex 1.8.4 (59 KB gzipped) loses positions on unfinished input, such as `x_{i` or `\frac` without arguments.
+- tree-sitter-latex has no maintained npm grammar and needs a 4.7 MB WebAssembly runtime.
+- CodeMirror 6 (view, state and commands: 90 KB gzipped) would work, but learn mode needs one line of source with highlighting, slot navigation and undo, which a textarea over a mirrored layer gives without a new dependency.
+- KaTeX already draws every fragment, and MathJax stays in the answer checker only.
+
+Tests: `tools/struct/struct_unit.js` (Node) and `tools/struct/t26_review_learn.js` (headless Chrome against a local server).
+
 ## Fields and topics
 
 The field picker in practice and learn has two kinds of entries:

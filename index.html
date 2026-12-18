@@ -85,8 +85,24 @@ body.view-browser main,body.view-lobby main{justify-content:flex-start;gap:10px}
 #hintline em{color:var(--dim);font-style:normal}
 #ghost{position:fixed;left:-9999px;top:0;font-size:40px;visibility:hidden;white-space:nowrap}
 #ghost>div{display:inline-block;padding:20px}
-body.m-learn #inp{position:absolute;opacity:0;width:1px;height:1px;left:0;top:0;padding:0;border:0;resize:none}
-body.m-learn #blindbox .prev{display:none}
+#blindbox{position:relative}
+#lmir{position:absolute;left:0;top:0;width:100%;box-sizing:border-box;font:inherit;font-size:18px;padding:12px 14px;border:1px solid transparent;border-radius:4px;background:var(--panel);color:var(--mid);white-space:pre-wrap;overflow-wrap:break-word;word-break:break-all;overflow:hidden;pointer-events:none}
+body.m-learn #inp{position:relative;background:transparent;color:transparent;caret-color:var(--hi);word-break:break-all}
+body.m-learn #inp::selection{background:rgba(255,255,255,.22);color:transparent}
+body:not(.m-learn) #lmir{display:none}
+#lmir span{transition:color .12s,background-color .12s}
+#lmir .ok{color:var(--hi)}
+#lmir .hd{color:var(--ink)}
+#lmir .pend{color:var(--dim)}
+#lmir .open{text-decoration:underline dotted var(--dim)}
+#lmir .bad{color:var(--err)}
+#lmir .cx{background:rgba(255,255,255,.07)}
+#lmir .lk{background:rgba(255,255,255,.16)}
+#eq.ink .katex{color:var(--dim);transition:color .15s}
+#eq.ink [data-h]{transition:color .15s,background-color .12s}
+#eq.ink [data-h].ok,#eq.ink .bok{color:var(--hi)}
+#eq.ink.done .katex{color:var(--hi)}
+@media (prefers-reduced-motion: reduce){#lmir span,#eq.ink .katex,#eq.ink [data-h]{transition:none}}
 body:not(.m-learn) #copybox{display:none}
 #src .gh{color:var(--dim)}
 #src .gh.hid{color:transparent;box-shadow:inset 0 -1px var(--mid)}
@@ -112,6 +128,18 @@ body:not(.m-learn) #copybox{display:none}
 .lb .k{color:var(--dim)}
 .msg{color:var(--dim);font-size:13px;min-height:1.5em}
 #r-list{max-height:40vh;overflow:auto;margin:6px 0}
+.rv-src{display:block;margin:4px 0 2px;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--mid);white-space:pre-wrap;word-break:break-all}
+#r-list li.miss .rv-src{color:var(--ink)}
+.rv-src .tk{cursor:pointer;border-radius:2px;outline:none;transition:background-color .12s,color .12s}
+.rv-src .tk:hover{color:var(--hi)}
+.rv-src .tk.on{background:rgba(255,255,255,.09);color:var(--hi)}
+.rv-src .tk.at,.rv-src .tk:focus-visible{box-shadow:0 0 0 1px rgba(255,255,255,.45)}
+.rv-eq [data-h]{transition:background-color .12s}
+.rv-eq .lk{background:rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(255,255,255,.28);border-radius:2px}
+.rv-pop{position:fixed;z-index:9;left:0;top:0;background:var(--panel);border:1px solid var(--dim);border-radius:4px;padding:6px 12px;color:var(--hi);font-size:20px;overflow-x:auto;opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s;pointer-events:auto}
+.rv-pop.show{opacity:1;transform:none}
+.rv-pop .katex-display{margin:.2em 0}
+@media (prefers-reduced-motion: reduce){.rv-pop,.rv-src .tk,.rv-eq [data-h]{transition:none}}
 .over{position:fixed;inset:0;background:rgba(5,5,6,.92);display:none;place-items:center;padding:20px;z-index:5;overflow:auto}
 .over.show{display:grid}
 .card{max-width:760px;width:100%;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:26px}
@@ -291,10 +319,11 @@ table.rooms button{min-height:32px;padding:4px 10px}
   </div>
 
   <div id="copybox">
-   <div id="src" class="idle" aria-label="LaTeX source to fill in: grey is still to type"></div>
+   <div id="src" class="idle" hidden></div>
    <div class="learn" id="learn" hidden aria-live="polite"><span id="ln-exp"></span><span class="k" id="ln-mast"></span></div>
   </div>
   <div class="blind" id="blindbox">
+   <div id="lmir" aria-hidden="true" hidden></div>
    <textarea id="inp" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="type the LaTeX for this equation"></textarea>
    <div class="prev"><span>preview</span><span id="pv"></span></div>
    <div id="hintline"></div>
@@ -386,6 +415,8 @@ table.rooms button{min-height:32px;padding:4px 10px}
 <script src="tcr.js"></script>
 <script src="rated.js"></script>
 <script src="align.js"></script>
+<script src="struct.js"></script>
+<script src="review.js"></script>
 <script src="contest.js"></script>
 <script src="plrate.js"></script>
 <script src="editor.js"></script>
@@ -393,5 +424,6 @@ table.rooms button{min-height:32px;padding:4px 10px}
 <script src="vendor/mqtt.min.js"></script>
 <script src="relay.js"></script>
 <script src="app.js"></script>
+<div class="rv-pop" id="rv-pop" hidden role="tooltip"></div>
 </body>
 </html>

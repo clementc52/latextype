@@ -322,7 +322,7 @@ function armHint(kind, s, e){
   const before = curInfo(), after = infoWith(s, e);
   if (hintArm && hintArm.kind === kind && hintArm.attempt === cur.attempt && hintArm.s === s && hintArm.e === e){ hintArm = null; return true }
   hintArm = {kind, s, e, attempt: cur.attempt};
-  $('msg').textContent = `next hint reveals ${kind === 'learn' ? 'the hidden command' : 'the next piece'} · ${costText(before, after)} · press hint again to reveal`;
+  $('msg').textContent = `next hint reveals ${kind === 'learn' ? 'the source of this part' : 'the next piece'} · ${costText(before, after)} · press hint again to reveal`;
   return false;
 }
 function seqHint(){                         // fallback when the drawing cannot be mapped: reveal the next piece in order
@@ -468,6 +468,7 @@ function go(){
 }
 const competitive = () => cfg.mode === 'compete' || cfg.mode === 'survival' || cfg.mode === 'multi';
 async function draw(){
+  if (runCfg.mode === 'learn' && !runCfg.contest) return drawLearn();
   if (nextItem) return nextItem();
   if (pool.length < 4000) poolMore();
   const want = runCfg.mode === 'survival' ? survTarget(round.sv.k) : null;
@@ -475,6 +476,20 @@ async function draw(){
   if (!x){ await poolMore(); x = pickAdaptive(runCfg.im, want) }
   for (let k = 0; k < 40 && x && runCfg.competitive && (!x.h || x.q); k++) x = pickAdaptive(runCfg.im, want);   // unsupported notation never enters competition
   return x;
+}
+// learn: several candidates at the wanted difficulty, then the one that best fits what the player is learning (learnPick)
+async function drawLearn(){
+  const c = [];
+  if (nextItem){ for (let k = 0; k < 12; k++){ const x = await nextItem(); if (!x) break; c.push(x) } return learnPick(c) }
+  if (pool.length < 4000) poolMore();
+  const keep = recentPapers.slice();
+  for (let k = 0; k < 24; k++){ const x = pickAdaptive(runCfg.im, null); if (!x) break; c.push(x) }
+  if (!c.length){ await poolMore(); const x = pickAdaptive(runCfg.im, null); if (x) c.push(x) }
+  const best = learnPick(c);
+  for (const x of c) if (x !== best) pool.push(x);              // the others go back to the pool
+  recentPapers.length = 0; recentPapers.push(...keep);
+  if (best){ recentPapers.push(best.p[0]); if (recentPapers.length > CONFIG.irt.recentPapers) recentPapers.shift() }
+  return best;
 }
 // ---- survival: difficulty climbs every equation; each equation's limit is its own model time × a shrinking allowance,
 // so a long draw brings a proportionally longer limit and the run is decided by skill rather than by the draw.
@@ -506,7 +521,7 @@ async function present(){
   $('tag').textContent = tagText();
   $('eq').style.fontSize = t.length > 160 ? 'clamp(14px,2vw,22px)' : t.length > 90 ? 'clamp(16px,2.6vw,27px)' : '';
   $('eq').scrollLeft = 0; eqBar();
-  if (runCfg.mode === 'learn') learnSetup(); else { $('learn').hidden = true; LG.al = null }
+  if (runCfg.mode === 'learn') learnSetup(); else { $('learn').hidden = true; $('lmir').hidden = true; $('eq').classList.remove('ink', 'done'); LG.T = null }
   setProgress();
   const [id, title, au, cat] = x.p;
   $('cite').innerHTML = `<span class="k">${esc(KIND[x.k] || '')} of</span><br><a class="t" href="https://arxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">${richTitle(title)}</a><br>${esc(au)} <span class="k">· arXiv:${esc(id)} · ${esc(cat || '')} · ${esc(LIC_TEXT[x.lic] || '')}</span>`;
@@ -514,7 +529,8 @@ async function present(){
   if (!runCfg.contest) $('inp').value = '';
   $('pv').textContent = ''; $('hintline').innerHTML = '';
   if (runCfg.contest) ctAttach();
-  drawSrc(); focusIn();
+  if (runCfg.mode === 'learn') learnInput(); else drawSrc();
+  focusIn();
   presentAt = Clock.now();
   // competitive and later expressions are timed from presentation (reading time counts); a casual round's first
   // expression and every learn expression are timed from the first keystroke
@@ -548,34 +564,8 @@ function matchOver(){
 }
 function complete(){ if (!G.dispatch('complete')) return; end() }
 
-// ---- learn: the source template (grey ghosts, typed characters, caret) drawn from the current alignment
-function drawSrc(){
-  if (!cur || !learn() || !LG.al) { if (!learn()) $('src').innerHTML = ''; return }
-  const t = cur.t, v = $('inp').value, al = LG.al, m = t.length, n = v.length;
-  const [ls, le] = LN.lk, ss = $('inp').selectionStart, se = $('inp').selectionEnd;
-  // unmatched buffer characters sit in the slot after the target position of the previous matched character
-  const slots = new Map(); let lastJ = -1;
-  for (let k = 0; k < n; k++){ if (al.map[k] >= 0) lastJ = al.map[k]; else { const sl = lastJ + 1; if (!slots.has(sl)) slots.set(sl, []); slots.get(sl).push(k) } }
-  const caretJ = LG.j, caretAfterK = ss === se && ss > 0 && al.map[ss - 1] < 0 ? ss - 1 : -1;
-  let h = '';
-  const caret = '<span class="caret" aria-hidden="true"></span>';
-  for (let j = 0; j <= m; j++){
-    let drewCaret = false;
-    if (caretAfterK < 0 && j === caretJ && !(slots.get(j) || []).length){ h += caret; drewCaret = true }
-    for (const k of slots.get(j) || []){
-      if (caretAfterK < 0 && !drewCaret && j === caretJ && k >= ss){ h += caret; drewCaret = true }
-      const c = v[k], sel = k >= ss && k < se ? ' sel' : '';
-      h += `<span class="${al.cls[k] === 2 ? 'bad' : 'pend'}${sel}" data-b="${k}">${c === ' ' ? '&nbsp;' : c === '\n' ? '↵<br>' : esc(c)}</span>`;
-      if (k === caretAfterK){ h += caret; drewCaret = true }
-    }
-    if (caretAfterK < 0 && !drewCaret && j === caretJ){ h += caret }
-    if (j === m) break;
-    const f = al.filled[j], hidden = LN.hide[j] && f < 0, sel = f >= 0 && f >= ss && f < se ? ' sel' : '';
-    const cls = (f >= 0 ? 'ok' : 'gh' + (hidden ? ' hid' : '')) + (j >= ls && j < le ? ' lk' : '') + sel;
-    h += `<span class="${cls}" data-i="${j}">${t[j] === ' ' ? '&nbsp;' : hidden ? '·' : esc(t[j])}</span>`;
-  }
-  $('src').innerHTML = h;
-}
+// ---- learn: the mirrored answer layer (learnPaint) replaces the v9 ghost template
+function drawSrc(){ if (learn() && LG.T) learnPaint(); else $('lmir').innerHTML = '' }
 
 // ---- type mode
 let lastInputT = 0, pendingCmd = null;
@@ -670,11 +660,11 @@ function onInput(e){
   if (op && op.del){ clearTimeout(onInput.w); const es = ES, t = cur.t; onInput.w = setTimeout(() => { if (ES === es) Editor.warm(es, t, TexAlign) }, 120) }
   prevVal = v; lastLen = v.length; keys++; hesitation(v);
   el.rows = Math.min(8, Math.max(1, (v.match(/\n/g) || []).length + 1));
-  if (learn()) learnInput(op, v);
+  if (learn()) learnInput();
   if (!v.trim()){ $('pv').textContent = ''; return }
   // the preview tolerates incomplete source: a failed render shows an ellipsis and never touches the buffer or caret
   const h = kh(v);
-  if (!learn()) $('pv').innerHTML = h ? h.replace('class="katex-display"', 'class=""') : '<span style="color:var(--dim)">…</span>';
+  $('pv').innerHTML = h ? h.replace('class="katex-display"', 'class=""') : '<span style="color:var(--dim)">…</span>';
   // an answer is judged only once composed text is committed, so IME input is counted before it can finish the equation
   if (h && !composing && ES.comp === null && matches(v, at)) solve(at);
 }
@@ -683,34 +673,33 @@ function onInput(e){
 const onInp = (type, f) => $('blindbox').addEventListener(type, e => { if (e.target && e.target.id === 'inp') f(e) });
 onInp('input', onInput);
 onInp('compositionend', () => onInput({inputType: 'insertText', isComposing: false}));
-onInp('keydown', e => {
-  if (!learn() || !cur || G.state !== 'ACTIVE' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
-  // learn: the arrow keys walk the template (typed and still-grey places alike); Home/End jump to its ends
-  const m = cur.t.length;
-  if (e.key === 'ArrowLeft'){ e.preventDefault(); learnMove(LG.j - 1) }
-  else if (e.key === 'ArrowRight'){ e.preventDefault(); learnMove(LG.j + 1) }
-  else if (e.key === 'Home'){ e.preventDefault(); learnMove(0) }
-  else if (e.key === 'End'){ e.preventDefault(); learnMove(m) }
-});
-document.addEventListener('selectionchange', () => { if (document.activeElement === $('inp') && learn()) learnCaret() });
-onInp('focusin', () => $('src').classList.remove('idle'));
-onInp('focusout', () => $('src').classList.add('idle'));
-// clicking the template puts the caret there (a grey place gets its own editing context); it never inserts text
-$('src').addEventListener('mousedown', e => {
-  if (!learn() || !cur || !LG.al) return;
-  e.preventDefault();
-  const sp = e.target.closest('[data-i],[data-b]');
-  if (sp?.dataset.b != null){ const b = +sp.dataset.b + 1; $('inp').focus({preventScroll: true}); $('inp').setSelectionRange(b, b); LG.b = b; LG.j = TexAlign.templateOf(LG.al, b, cur.t.length); drawSrc(); learnFollow(); return }
-  let j = sp ? +sp.dataset.i : cur.t.length;
-  if (sp){ const r = sp.getBoundingClientRect(); if (e.clientX > r.left + r.width / 2) j++ }
-  $('inp').focus({preventScroll: true}); learnMove(j);
-});
+onInp('keydown', e => { if (learn() && cur && G.state === 'ACTIVE' && LG.T) learnKey(e) });
+document.addEventListener('selectionchange', () => { if (document.activeElement === $('inp') && learn() && LG.T) learnFollow() });
+onInp('focusin', () => { if (learn() && LG.T) learnPaint() });
+onInp('focusout', () => { if (learn() && LG.T) learnPaint() });
+onInp('scroll', () => { $('lmir').scrollTop = $('inp').scrollTop });
 $('inp').setAttribute('autocomplete', 'off'); $('inp').setAttribute('autocorrect', 'off'); $('inp').setAttribute('maxlength', '1500');
 // competitive: no pasting or dropping text into the answer (a deterrent in this browser, not a guarantee)
 { const el = {addEventListener: onInp};
   const block = e => { if (!(runCfg?.competitive || ranked())) return; e.preventDefault(); note('pasting is off in competitive play') };
   el.addEventListener('paste', block); el.addEventListener('drop', block); el.addEventListener('dragover', e => { if (runCfg?.competitive) e.preventDefault() });
   el.addEventListener('beforeinput', e => { if ((runCfg?.competitive || ranked()) && /^insertFrom(Paste|Drop|Yank)/.test(e.inputType)){ e.preventDefault(); note('pasting is off in competitive play') } });
+}
+// ---- answer review (review-1): each expression's source is shown as tokens; clicking one draws its fragment
+const isMistake = r => r.kind === 'skipped' || r.kind === 'timeout' || r.I > 0;
+let RV = null;
+function renderReview(items){
+  if (!RV && window.Review) RV = Review.attach($('r-list'), {dotsAs, sig, sameSig});
+  RV?.close();
+  $('r-list').innerHTML = items.map(r => {
+    let srcH = esc(r.e);
+    try { srcH = Review.sourceHTML(r.e, TexStruct.build(r.e)) } catch {}
+    return `<li class="${isMistake(r) ? 'miss' : ''}" data-src="${esc(r.e)}"><span class="rv-eq">${kinline(r.e)}</span> <span class="s">${r.kind} · ${tier(r.D)} · ${r.pts} pts${r.I > 0 ? ' · credit ' + Math.round(credit(r.I) * 100) + '%' : ''}</span>`
+      + `<code class="rv-src" aria-label="LaTeX answer: choose a piece to see what it draws">${srcH}</code>`
+      + `<a href="https://arxiv.org/abs/${esc(r.p[0])}" target="_blank" rel="noopener">${richTitle(r.p[1])}</a> <span class="s">· ${esc(r.p[2])} · arXiv:${esc(r.p[0])}</span></li>`;
+  }).join('');
+  // the review opens by itself when there is something to review
+  $('r-hist').open = items.some(isMistake);
 }
 // a message that stays until the next one (for things the player must not miss)
 function sticky(t){ lastMsg = t; $('msg').textContent = t }
@@ -852,7 +841,7 @@ function end(){
   $('r-hint').textContent = round.hints ? `${round.hints} · −${Math.round((1 - credit(lastResult.infoAvg)) * 100)}%` : '0';
   $('r-skip').textContent = round.skips;
   $('r-lb').hidden = !sv; if (sv) renderBoards();
-  $('r-list').innerHTML = round.list.filter(r => r.kind !== 'earlier').map(r => `<li>${kinline(r.e)} <span class="s">${r.kind} · ${tier(r.D)} · ${r.pts} pts${r.I > 0 ? ' · credit ' + Math.round(credit(r.I) * 100) + '%' : ''}</span><br><a href="https://arxiv.org/abs/${esc(r.p[0])}" target="_blank" rel="noopener">${richTitle(r.p[1])}</a> <span class="s">· ${esc(r.p[2])} · arXiv:${esc(r.p[0])}</span></li>`).join('');
+  renderReview(round.list.filter(r => r.kind !== 'earlier'));
   $('r-mp').hidden = cfg.mode !== 'multi'; mpStandings();
   $('sharerow').hidden = true;
   $('r-menu').textContent = cfg.mode === 'multi' ? 'leave room' : 'change settings';
@@ -2040,138 +2029,318 @@ const EXPLAIN = {
   log: 'upright log', ln: 'upright ln', exp: 'upright exp', sin: 'upright sin', cos: 'upright cos', tan: 'upright tan', det: 'determinant', dim: 'dimension', ker: 'kernel', deg: 'degree', arg: 'argument', Pr: 'probability operator', gcd: 'greatest common divisor', mod: 'modulo with spacing', pmod: 'modulo in parentheses', bmod: 'binary modulo',
   pm: 'plus-minus ±', mp: 'minus-plus ∓', ast: 'asterisk ∗', star: 'star ⋆', bullet: 'bullet ∙', dagger: 'dagger †', top: 'transpose / top ⊤', perp: 'perpendicular ⊥', parallel: 'parallel ∥', angle: 'angle ∠', triangle: 'triangle △', square: 'square □', backslash: 'backslash ∖', colon: 'colon with relation spacing', coloneqq: 'defined as ≔'
 };
-const LN = {hide: null, hide0: null, lk: [-1, -1], pin: null, toks: [], explain: store.lnExplain !== false, assist: new Set()};
-/* Learn mode (v9): the whole target source is shown in grey and the player fills it in, in any order. The answer box
- * is a real (visually hidden) textarea; align.js maps what was typed onto the target after every change:
- *   grey       target source not yet typed (a ghost; never counted as typing, never inserted by clicking)
- *   foreground typed source matched to the target
- *   dotted     typed characters the alignment cannot place yet (pending, not marked wrong)
- *   red        typed characters that cannot belong where they stand (confirmed discrepancy)
- * The template caret LG.j is a target position, kept apart from the textarea's offset: two empty arguments can share
- * one buffer offset (after "\frac" alone) but are different places to type, so the caret is the target position and
- * the buffer offset is derived from it (TexAlign.bufferOffset), never the other way round. */
-const LG = {al: null, prev: null, j: 0, b: 0, S: null};
+const LN = {hide0: new Set(), lk: [-1, -1], pin: null, toks: [], explain: store.lnExplain !== false, assist: new Set(), nHidden: 0};
+/* Learn mode (learn-2, struct-1). The target is drawn; the player builds its LaTeX in a visible answer box, in any
+ * order and with any equivalent spelling. After every change struct.js matches the input's structures against the
+ * target's (by canonical fragment key, so \dfrac = \frac, \le = \leq, x^{2} = x^2):
+ *   drawing   each target structure the input already completes is inked in full brightness; the rest stays dim
+ *   source    the answer box shows the input over a mirrored layer: completed pieces bright, pieces that have no
+ *             place in the target yet mid grey, an unclosed brace dotted, a stray } red; the structure at the caret
+ *             has a faint background
+ *   hint line the structure at the caret (or the next missing one) by name, with its parts that are still empty,
+ *             missing or different; the command is spelled out only while the player has not learned it yet
+ * Editing aids (never required): Tab after a command with arguments inserts its empty argument groups; Tab and
+ * Shift+Tab move between argument slots; { closes itself; } steps over a closing brace it would duplicate;
+ * Backspace in an empty {} removes both; Alt+Up / Alt+Down widen and narrow the selection to the enclosing structure.
+ * Final acceptance is the equivalence checker (eqv), exactly as in every other mode. */
+const LG = {T: null, I: null, M: null, hOf: null, nodeH: null, focus: -1, slot: -1, selStack: [], hover: -1};
+const keyCache = new Map();
+function fragKey(B, id, s){
+  s = (s ?? TexStruct.frag(B, id)).trim();
+  if (!s) return 'empty';
+  let k = keyCache.get(s);
+  if (k === undefined){ const c = canonOf(s); k = c.ok ? c.key : 'raw:' + s.replace(/\s+/g, ''); if (keyCache.size > 20000) keyCache.clear(); keyCache.set(s, k) }
+  return k;
+}
+const cmdName = (B, id) => B.N[id].k === 'cmd' ? B.N[id].name : B.N[id].k === 'leaf' ? (/^\\([a-zA-Z]+)$/.exec(TexStruct.frag(B, id).trim()) || [])[1] : null;
 function learnSetup(){
   LN.toks = cur.toks; LN.pin = null; LN.lk = [-1, -1]; LN.assist = new Set();
-  LN.hide = new Uint8Array(cur.t.length);
-  let n = 0; for (const k of LN.toks) if (/^[a-zA-Z]/.test(k.c) && hiddenForRecall(k.c)){ LN.hide.fill(1, k.s, k.e); n++ }
-  LN.hide0 = LN.hide.slice(); LN.nHidden = n;
-  LG.S = TexAlign.structure(cur.t); LG.prev = null; LG.j = 0; LG.b = 0; LG.al = TexAlign.align(cur.t, '', {S: LG.S});
-  $('learn').hidden = false; drawSrc(); learnFollow();
+  // commands the player has learned are not spelled out in hints (recall); the hint button can still show them
+  LN.hide0 = new Set(LN.toks.filter(k => /^[a-zA-Z]/.test(k.c) && hiddenForRecall(TexStruct.canonCmd(k.c))).map(k => TexStruct.canonCmd(k.c)));
+  LN.nHidden = LN.hide0.size;
+  LG.T = TexStruct.build(cur.t); LG.selStack = []; LG.focus = -1; LG.slot = -1; LG.hover = -1;
+  for (const n of LG.T.N) fragKey(LG.T, n.id);
+  // drawing pieces (\htmlData ids) <-> target structures with the same span
+  LG.hOf = new Map(); LG.nodeH = new Map();
+  if (A && mapOK){
+    const bySpan = new Map(); for (const n of LG.T.N) if (n.k !== 'grp' && n.k !== 'seq' && n.k !== 'opt') { const k = n.s + ':' + n.e; if (!bySpan.has(k) || LG.T.N[bySpan.get(k)].depth > n.depth) bySpan.set(k, n.id) }
+    A.spans.forEach(([s, e], h) => { const t = bySpan.get(s + ':' + e); if (t != null){ LG.hOf.set(h, t); LG.nodeH.set(t, h) } });
+  }
+  $('eq').classList.add('ink');
+  $('learn').hidden = false; $('lmir').hidden = false;
+  learnInput();
 }
-const tokAt = i => LN.toks.findIndex(k => i >= k.s && i < k.e);
-// after each change of the buffer: realign (keeping earlier placements stable), move the template caret
-function learnInput(op, v){
-  if (!op) return;
-  const pl = v.length - op.ins.length + op.del.length, prev = TexAlign.shift(LG.prev && LG.prev.length === pl ? LG.prev : new Int32Array(pl).fill(-1), op.pos, op.del.length, op.ins.length);
-  const anch = op.kind === 'type' && op.ins ? {i0: op.pos, i1: op.pos + op.ins.length, j: LG.j} : null;
-  const al = LG.al = TexAlign.align(cur.t, v, {S: LG.S, prev, anch}); LG.prev = al.map;
-  const caret = $('inp').selectionStart;
-  if (anch){ const last = al.map[anch.i1 - 1]; LG.j = last >= 0 ? last + 1 : LG.j }
-  else LG.j = TexAlign.templateOf(al, caret, cur.t.length);
-  LG.b = caret;
-  // a wrong character typed inside a hidden (recall) command shows that command again: assisted, not independent
-  for (let k = 0; k < v.length; k++) if (al.cls[k] === 2){ const j = TexAlign.templateOf(al, k, cur.t.length), ti = tokAt(Math.min(j, cur.t.length - 1));
-    if (ti >= 0 && LN.hide[LN.toks[ti].s]){ const T = LN.toks[ti]; LN.hide.fill(0, T.s, T.e); LN.assist.add(T.c); note('recall miss: \\' + T.c + ' is shown again') } }
-  drawSrc(); learnFollow();
+function learnInput(){
+  if (!learn() || !cur || !LG.T) return;
+  const v = $('inp').value;
+  LG.I = TexStruct.build(v); LG.M = TexStruct.match(LG.T, LG.I, fragKey);
+  if (!LG.selStack.length || LG.selStack.v !== v) LG.selStack = [];
+  // ink: a drawn piece is bright when its structure is complete
+  const tS = LG.M.tS;
+  for (const [h, t] of LG.hOf){ const el = nodeEl(h); if (el) el.classList.toggle('ok', tS[t] === 2) }
+  // a finished base of an unfinished scripted atom (\int before its limits): ink the base part of that drawn piece
+  $('eq').querySelectorAll('.bok').forEach(x => x.classList.remove('bok'));
+  for (const n of LG.T.N) if (n.k === 'scr' && tS[n.id] !== 2 && tS[n.kids[0]] === 2 && LG.nodeH.has(n.id)){ const E = nodeEl(LG.nodeH.get(n.id)); if (E) Review.baseEls(E).forEach(x => x.classList.add('bok')) }
+  $('eq').classList.toggle('done', tS[LG.T.root] === 2);
+  learnFollow();
 }
-// caret moved without typing (arrow keys, clicks, selection): follow the buffer unless the template caret already
-// names a place that maps to this buffer offset
-function learnCaret(){
-  if (!learn() || !cur || !LG.al) return;
-  const b = $('inp').selectionStart, n = $('inp').value.length;
-  if (b !== LG.b || TexAlign.bufferOffset(LG.al, LG.j, n) !== b){ if (b !== LG.b) LG.j = TexAlign.templateOf(LG.al, b, cur.t.length) }
-  LG.b = b; drawSrc(); learnFollow();
-}
-function learnMove(j){
-  const n = $('inp').value.length, m = cur.t.length;
-  LG.j = Math.max(0, Math.min(m, j)); const b = TexAlign.bufferOffset(LG.al, LG.j, n);
-  $('inp').setSelectionRange(b, b); LG.b = b; drawSrc(); learnFollow();
-}
-function learnHint(){                       // recall help: show the hidden command nearest the caret (never types it)
-  const k = LN.toks.find(x => LN.hide[x.s] && x.e > LG.j) || LN.toks.find(x => LN.hide[x.s]);
-  if (!k) return note('nothing is hidden here: the whole source is shown');
-  if (!armHint('learn', k.s, k.e)) return;
-  $('msg').textContent = '';
-  const before = curInfo(); for (let i = k.s; i < k.e; i++) revealed[i] = 1;
-  if (curInfo() > before){ round.hints++; streak = 0; revealedList.push(cur.t.slice(k.s, k.e)) }
-  LN.hide.fill(0, k.s, k.e); LN.assist.add(k.c); drawHintline(); drawSrc(); upd(); focusIn();
-}
-function innermost(i){
-  if (!A) return -1; let best = -1, bl = 1e9;
-  A.spans.forEach(([s, e], id) => { if (i >= s && i < e && e - s < bl && (!mapOK || nodeEl(id))){ best = id; bl = e - s } });
+// the input node at the caret: the innermost whose content holds it (a caret right after "{" is inside that group)
+function inputAt(c){
+  const I = LG.I; let best = I.root;
+  for (const n of I.N){ const [a, b] = TexStruct.inner(I, n.id); if (a <= c && c <= b && n.depth >= I.N[best].depth && (n.k !== 'leaf' || c < b)) best = n.id }
   return best;
 }
-function setLink(id, from){
-  $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk'));
-  LN.lk = id >= 0 && A ? A.spans[id] : [-1, -1];
-  if (id >= 0 && mapOK){ const el = nodeEl(id); if (el){ el.classList.add('lk'); if (from !== 'math') el.scrollIntoView({block: 'nearest', inline: 'nearest'}) } }
-  drawSrc(); explain(id);
-}
-// the highlighted piece of the drawing follows the template caret (the editing context), not a typed prefix; at the
-// very end of an argument the caret belongs to that argument, so look one place left first
 function learnFollow(){
-  if (!learn() || !cur) return;
-  if (LN.pin != null) return setLink(LN.pin);
-  const m = cur.t.length, j = Math.min(LG.j, m - 1), a = innermost(j), b = LG.j > 0 ? innermost(LG.j - 1) : -1;
-  const pick = b >= 0 && A && (a < 0 || A.spans[b][1] - A.spans[b][0] < A.spans[a][1] - A.spans[a][0]) && A.spans[b][1] >= LG.j ? b : a;
-  setLink(pick);
+  if (!learn() || !cur || !LG.M) return;
+  const T = LG.T, I = LG.I, M = LG.M;
+  let f = -1, slot = -1;
+  if (LN.pin != null) f = LN.pin;
+  else {
+    const c = $('inp').selectionStart;
+    // from the caret upward to the first input piece that stands for a target piece
+    for (let i = inputAt(c); i >= 0 && f < 0; i = I.N[i].par) if (M.iTo[i] >= 0) f = M.iTo[i];
+    if (f >= 0 && (T.N[f].k === 'grp' || T.N[f].k === 'opt') && T.N[f].par >= 0 && T.N[T.N[f].par].k === 'cmd'){ slot = f; f = T.N[f].par }
+    // a complete piece: talk about the closest unfinished structure around it
+    while (f >= 0 && M.tS[f] === 2 && T.N[f].par >= 0){ slot = -1; f = T.N[f].par }
+    if (f < 0 || f === T.root) f = nextMissing();
+  }
+  LG.focus = f; LG.slot = slot;
+  // highlight in the drawing: the slot at the caret if there is one, else the structure
+  const show = slot >= 0 ? slot : f;
+  $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk'));
+  LN.lk = show >= 0 ? [T.N[show].s, T.N[show].e] : [-1, -1];
+  for (const el of drawnEls(show)) el.classList.add('lk');
+  learnPaint(); learnExplain();
 }
-function explain(id){
-  const t = cur.t, j = Math.min(LG.j, t.length - 1), k = LN.toks[tokAt(j)] || LN.toks.find(x => x.s >= j && x.s <= j + 1);
-  const [s, e] = id >= 0 && A ? A.spans[id] : [0, 0];
+// drawn elements that make up a target node: its own marked piece, the base part of its scripted atom, or for a
+// group the pieces of its items
+function drawnEls(t){
+  if (t < 0 || !LG.T) return [];
+  if (LG.nodeH.has(t)){ const el = nodeEl(LG.nodeH.get(t)); return el ? [el] : [] }
+  const n = LG.T.N[t], P = n.par >= 0 ? LG.T.N[n.par] : null;
+  if (n.role === 'base' && P?.k === 'scr' && LG.nodeH.has(P.id)){ const E = nodeEl(LG.nodeH.get(P.id)); return E ? Review.baseEls(E) : [] }
+  const out = []; for (const k of n.kids) out.push(...drawnEls(k)); return out;
+}
+function nextMissing(){
+  const T = LG.T, M = LG.M;
+  for (const k of T.N[T.root].kids) if (M.tS[k] !== 2 && T.N[k].k !== 'sep') return k;
+  return M.tS[T.root] === 2 ? -1 : T.root;
+}
+const ROLE_SYN = {frac: '\\frac{}{}', binom: '\\binom{}{}', sqrt: '\\sqrt{}', overset: '\\overset{}{}', underset: '\\underset{}{}', stackrel: '\\stackrel{}{}'};
+function syntaxOf(t){
+  const n = LG.T.N[t];
+  if (n.k === 'scr') return null;
+  if (n.k === 'lr') return '\\left … \\right';
+  if (n.k === 'env') return `\\begin{${n.name}} … \\end{${n.name}}`;
+  const c = cmdName(LG.T, t); if (!c) return null;
+  const cc = TexStruct.canonCmd(c);
+  if (hiddenForRecall(cc) && !LN.assist.has(cc)) return '';       // learned: recall it (the hint button shows it)
+  const nArgs = n.kids.filter(k => LG.T.N[k].k !== 'opt').length;
+  return ROLE_SYN[cc] && cc === c ? ROLE_SYN[cc] : '\\' + c + '{}'.repeat(nArgs);
+}
+function partText(p){
+  const pl = /^(delimiters|contents|entries|primes)$/.test(p.role);
+  const what = {empty: pl ? 'are empty' : 'is empty', missing: pl ? 'are missing' : 'is missing', differs: pl ? 'differ' : 'differs', unclosed: 'needs its }', incomplete: pl ? 'are incomplete' : 'is incomplete'}[p.why] || p.why;
+  return `${p.role} ${what}`;
+}
+function learnExplain(){
+  const T = LG.T, M = LG.M, f = LG.focus;
   let h = '';
-  if (k && LN.explain && !isMastered(k.c) && !LN.hide[k.s]) h = `<code>\\${esc(k.c)}</code> ${esc(EXPLAIN[k.c] || 'a LaTeX command')}`;
-  else if (e > s && e - s < 120) h = `<span class="k">this piece:</span> <code>${esc(t.slice(s, e).replace(/[^\n]/g, (c, q) => LN.hide[s + q] && !(LG.al && LG.al.filled[s + q] >= 0) ? '·' : c))}</code>`;
+  if (M.tS[T.root] === 2) h = 'complete';
+  else if (f >= 0){
+    const n = T.N[f], begun = M.tS[f] === 1, kind = TexStruct.kindName(n);
+    const syn = syntaxOf(f);
+    if (n.k === 'leaf' || n.k === 'grp' && n.par === T.root){
+      const s = TexStruct.frag(T, f).trim(), c = cmdName(T, f);
+      h = `<span class="k">next</span> ` + (c && hiddenForRecall(TexStruct.canonCmd(c)) && !LN.assist.has(TexStruct.canonCmd(c)) ? `a ${esc(TexStruct.family(c) === 'greek' ? 'Greek letter' : TexStruct.family(c) === 'symbols' ? 'symbol' : TexStruct.family(c).replace(/s$/, ''))} you know` : `<code>${esc(s)}</code>`);
+    } else if (begun || n.k === 'scr' && M.tS[n.kids[0]] === 2){
+      // a scripted atom whose base is typed counts as begun: what is left is its scripts
+      let parts = begun ? TexStruct.missing(T, LG.I, M, f) : n.kids.slice(1).filter(k => M.tS[k] !== 2).map(k => ({role: T.N[k].role, why: 'missing', id: k}));
+      if (LG.slot >= 0){ const r = T.N[LG.slot].role; parts = [...parts.filter(p => p.role === r), ...parts.filter(p => p.role !== r)] }
+      h = `${esc(kind)}` + (parts.length ? ': ' + parts.map(p => esc(partText(p))).join(' · ') : '');
+    } else {
+      h = `<span class="k">next</span> ${esc(kind)}` + (syn ? ` <code>${esc(syn)}</code>` : '');
+    }
+    const c = cmdName(T, f);
+    // the explanation adds words, never a second spelling of what the hint already shows
+    const ex = c && EXPLAIN[c] ? EXPLAIN[c].replace(/:\s*\\.*$/, '') : '';
+    if (ex && LN.explain && !isMastered(TexStruct.canonCmd(c)) && !(hiddenForRecall(TexStruct.canonCmd(c)) && !LN.assist.has(TexStruct.canonCmd(c)))) h += ` <span class="k">· ${esc(ex)}</span>`;
+  }
   $('ln-exp').innerHTML = h || '&nbsp;';
-  const all = Object.keys(store.mast2 || {}).filter(isMastered).length;
-  $('ln-mast').innerHTML = `${all} commands mastered${LN.nHidden ? ` · ${LN.nHidden} hidden here: recall them from the math` : ''} · <button class="linkbtn" id="ln-tog">explanations ${LN.explain ? 'on' : 'off'}</button>`;
+  const M2 = mast2(), cm = Object.keys(M2).filter(isMastered).length, fm = Object.keys(famM()).filter(famMastered).length;
+  $('ln-mast').innerHTML = `${cm} commands · ${fm} families mastered${LN.nHidden ? ` · ${LN.nHidden} to recall here` : ''} · <button class="linkbtn" id="ln-tog">explanations ${LN.explain ? 'on' : 'off'}</button>`;
 }
-/* Mastery (mast-2, v9). Evidence for a command, from one finished learn expression:
- *   guided       typed while its source was visible (copying: the weakest evidence)
- *   assisted     hidden for recall, but shown again (a wrong attempt or a hint) before it was typed
- *   independent  hidden for recall and typed correctly without help
- *   equivalent   the answer was right but this command was not typed (an equivalent spelling): no evidence
- * Boxes: guided use can lift a command only to box 1 ("familiar"), which makes it hidden for recall from then on.
- * Only independent recall moves it further, once its spaced review is due (MAST.gap). Assisted recall drops it one box.
- * Mastered = box 3 or more AND independent recall in at least 2 different expressions on at least 2 different days.
- * mast-1 records (copy and learn, before v9) are kept as store.mastV1; v9 starts each command at most at box 1. */
-const MAST = {gap: [0, 60e3, 10 * 60e3, 60 * 60e3, 864e5, 3 * 864e5, 7 * 864e5, 21 * 864e5], version: 'mast-2'};
+// the answer box's mirrored layer: the same text, coloured by structure
+function learnPaint(){
+  const mir = $('lmir'), el = $('inp');
+  if (!learn() || !LG.I){ mir.innerHTML = ''; return }
+  const I = LG.I, M = LG.M, v = I.src, cls = new Array(I.toks.length).fill('');
+  const okNode = new Uint8Array(I.N.length);
+  for (const n of I.N){ const t = M.iTo[n.id]; if (M.iUsed[n.id] || (t >= 0 && M.tS[t] === 2)) okNode[n.id] = 1 }
+  const c = el.selectionStart, at = el === document.activeElement ? inputAt(c) : -1;
+  // a hovered or pinned piece of the drawing lights up the input that stands for it
+  const ht = LG.hover >= 0 ? LG.hover : LN.pin ?? -1, li = ht >= 0 ? M.tTo[ht] : -1;
+  let cx = at; while (cx >= 0 && (I.N[cx].k === 'leaf' || I.N[cx].k === 'seq')) cx = cx === I.root ? -1 : I.N[cx].par;
+  I.toks.forEach((t, i) => {
+    const o = I.owner[i]; let ok = false;
+    for (let x = o; x >= 0; x = I.N[x].par) if (okNode[x]){ ok = true; break }
+    const n = I.N[o];
+    let k = ok ? 'ok' : M.iTo[o] >= 0 ? 'hd' : 'pend';
+    if (n.stray) k = 'bad';
+    else if (t.k === 'open' && (n.k === 'grp' && n.open)) k += ' open';
+    if (cx >= 0 && cx !== I.root && t.s >= I.N[cx].s && t.e <= I.N[cx].e) k += ' cx';
+    if (li >= 0 && t.s >= I.N[li].s && t.e <= I.N[li].e) k += ' lk';
+    cls[i] = k;
+  });
+  let h = '', p = 0;
+  I.toks.forEach((t, i) => { if (t.s > p) h += esc(v.slice(p, t.s)); h += `<span class="${cls[i]}">${esc(v.slice(t.s, t.e))}</span>`; p = t.e });
+  h += esc(v.slice(p)) + '\u200b';
+  mir.innerHTML = h;
+  mir.style.height = el.offsetHeight + 'px'; mir.scrollTop = el.scrollTop;
+}
+function learnHint(){                       // shows the source of the missing part at the caret (never types it)
+  if (!LG.M) return;
+  const T = LG.T, f = LG.focus;
+  if (f < 0) return note('nothing is missing here');
+  let t = LG.slot >= 0 && LG.M.tS[LG.slot] !== 2 ? LG.slot : f;
+  const parts = LG.M.tS[f] === 1 ? TexStruct.missing(T, LG.I, LG.M, f) : [];
+  if (t === f && parts.length && parts[0].id !== f) t = parts[0].id;
+  const [s, e] = TexStruct.inner(T, t);
+  if (e <= s) return;
+  if (!armHint('learn', s, e)) return;
+  $('msg').textContent = '';
+  const before = curInfo(); for (let i = s; i < e; i++) revealed[i] = 1;
+  if (curInfo() > before){ round.hints++; streak = 0 }
+  revealedList.push(cur.t.slice(s, e));
+  for (const k of LN.toks) if (k.s >= s && k.e <= e) LN.assist.add(TexStruct.canonCmd(k.c));
+  markStart(); drawHintline(); learnFollow(); upd(); focusIn();
+}
+// ---- learn editing aids (all optional; plain typing always works)
+const insertText = s => { const el = $('inp'); el.focus({preventScroll: true}); if (!document.execCommand('insertText', false, s)) { el.setRangeText(s, el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new InputEvent('input', {inputType: 'insertText', data: s, bubbles: true})) } };
+const setCaret = (a, b = a) => { $('inp').setSelectionRange(a, b); learnFollow() };
+function slotStarts(){
+  const I = LG.I || TexStruct.build($('inp').value), out = [];
+  for (const n of I.N) if ((n.k === 'grp' && I.src[n.s] === '{' && !n.textual || n.k === 'grp' && n.textual || n.k === 'opt') && n.par >= 0 && (I.N[n.par].k === 'cmd' || I.N[n.par].k === 'scr')) out.push(n.s + 1);
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+function learnKey(e){
+  const el = $('inp'), v = el.value, a = el.selectionStart, b = el.selectionEnd;
+  if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey){
+    if (!e.shiftKey && a === b){
+      const m = /\\([a-zA-Z]+)$/.exec(v.slice(0, a)), next = v[a];
+      if (m && next !== '{' && next !== '['){
+        const spec = TexMap.ARGS[m[1]], n = m[1] === 'begin' ? 1 : Array.isArray(spec) ? spec[0] : spec || 0;
+        if (n > 0){ e.preventDefault(); e.stopPropagation(); insertText('{}'.repeat(n)); setCaret(a + 1); return }
+      }
+      if (/[\^_]$/.test(v.slice(0, a)) && next !== '{'){ e.preventDefault(); e.stopPropagation(); insertText('{}'); setCaret(a + 1); return }
+    }
+    const S = slotStarts(), to = e.shiftKey ? [...S].reverse().find(x => x < a) : S.find(x => x > a);
+    if (to != null){ e.preventDefault(); e.stopPropagation(); setCaret(to); return }
+    return;                                                    // no slot that way: Tab stays the hint key
+  }
+  if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.ctrlKey && !e.metaKey){
+    e.preventDefault(); e.stopPropagation();
+    const I = LG.I;
+    if (e.key === 'ArrowDown'){ const prev = LG.selStack.pop(); if (prev) setCaret(prev[0], prev[1]); return }
+    // smallest structure strictly larger than the selection
+    let best = null;
+    for (const n of I.N){
+      if (a === b && n.k === 'leaf') continue;                // from a caret, start with the structure around it
+      for (const [s0, e0] of [TexStruct.inner(I, n.id), [n.s, n.e]]){
+        if (s0 <= a && e0 >= b && (e0 - s0) > (b - a) && (!best || e0 - s0 < best[1] - best[0])) best = [s0, e0];
+      }
+    }
+    if (best){ LG.selStack.push([a, b]); LG.selStack.v = v; setCaret(best[0], best[1]) }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.key === '{' && a === b && (a === v.length || /[\s})\]^_&$,.;=+\-]/.test(v[a]))){ e.preventDefault(); e.stopPropagation(); insertText('{}'); setCaret(a + 1); return }
+  if (e.key === '}' && a === b && v[a] === '}' && braceBalance(v) === 0){ e.preventDefault(); e.stopPropagation(); setCaret(a + 1); return }
+  if (e.key === 'Backspace' && a === b && v[a - 1] === '{' && v[a] === '}' && v[a - 2] !== '\\'){ e.preventDefault(); e.stopPropagation(); el.setSelectionRange(a - 1, a + 1); insertText(''); if (el.value === v){ el.setRangeText('', a - 1, a + 1, 'end'); el.dispatchEvent(new InputEvent('input', {inputType: 'deleteContentBackward', bubbles: true})) } return }
+}
+function braceBalance(v){ let d = 0; for (let i = 0; i < v.length; i++){ if (v[i] === '\\'){ i++; continue } if (v[i] === '{') d++; else if (v[i] === '}') d-- } return d }
+/* Mastery (mast-3: mast-2 per command, plus the same record per command family). Evidence from one finished learn
+ * expression, for each command the target uses (spellings that draw the same count as one command: \le = \leq):
+ *   guided       the command was not hidden for recall (hints could spell it out): the weakest evidence
+ *   assisted     hidden for recall, but its source was shown by a hint before the expression was finished
+ *   independent  hidden for recall and typed without help
+ *   equivalent   the answer was right but used another notation for that piece: no evidence either way
+ * Boxes: guided use can lift a command only to box 1 ("familiar", hidden for recall from then on); only independent
+ * recall moves it further, once its spaced review is due (MAST.gap); assisted recall drops it one box. Mastered = box 3
+ * or more AND independent recall in at least 2 different expressions on at least 2 different days.
+ * A family (fractions, roots, scripts, big operators, delimiters, accents, fonts, …) gets one piece of evidence per
+ * expression: assisted if any of its commands was assisted, else independent if any was independent, else guided;
+ * the same boxes and rule apply. Learn picks favour commands and families that are due or weak (learnPick). */
+const MAST = {gap: [0, 60e3, 10 * 60e3, 60 * 60e3, 864e5, 3 * 864e5, 7 * 864e5, 21 * 864e5], version: 'mast-3'};
 function mast2(){
   if (!store.mast2){ store.mast2 = {}; for (const [c, m] of Object.entries(store.mastV1 || store.mast || {})) store.mast2[c] = {st: Math.min(1, m.st || 0), g: m.ok || 0, a: 0, i: 0, ex: [], days: [], from: 'mast-1'} }
   return store.mast2;
 }
-const isMastered = c => { const m = mast2()[c]; return !!m && m.st >= 3 && (m.ex || []).length >= 2 && (m.days || []).length >= 2 };
+function famM(){ return store.famM || (store.famM = {}) }
+const masteredRec = m => !!m && m.st >= 3 && (m.ex || []).length >= 2 && (m.days || []).length >= 2;
+const isMastered = c => masteredRec(mast2()[c]);
+const famMastered = f => masteredRec(famM()[f]);
 const hiddenForRecall = c => { const m = mast2()[c]; return !!m && m.st >= 1 };
 function cmdTokens(t){ const out = []; const re = /\\([a-zA-Z]+|[,;!|])/g; let m; while ((m = re.exec(t))) out.push({s: m.index, e: m.index + m[0].length, c: m[1]}); return out }
+function evidence(m, ev, eid, day, now){
+  if (ev === 'guided'){ m.g++; if (m.st === 0 && m.g >= 2) m.st = 1 }
+  else if (ev === 'assisted'){ m.a++; m.st = Math.max(0, m.st - 1); m.due = 0 }
+  else if (ev === 'independent'){
+    m.i++; m.ex = [...new Set([...(m.ex || []), eid])].slice(-6); m.days = [...new Set([...(m.days || []), day])].slice(-6);
+    if (m.st === 0) m.st = 1;
+    else if (now >= (m.due || 0)){ m.st = Math.min(MAST.gap.length - 1, m.st + 1); m.due = now + MAST.gap[m.st] }
+  }
+  m.last = now; m.v = MAST.version;
+}
 function mastery(kind, now = Date.now()){
-  if (kind !== 'solved' || !LG.al) return;                         // only a finished, unpasted expression is evidence
-  const M = mast2(), day = new Date(now).toISOString().slice(0, 10), eid = cur.sid || String(cur.id);
-  const seen = new Set();
+  if (kind !== 'solved' || !LG.T) return;                         // only a finished, unpasted expression is evidence
+  const M = mast2(), F = famM(), day = new Date(now).toISOString().slice(0, 10), eid = cur.sid || String(cur.id);
+  const typedCmds = new Set(cmdTokens($('inp').value).map(k => TexStruct.canonCmd(k.c)));
+  const fam = new Map(), seen = new Set();
+  const famEv = (f, ev) => { const o = fam.get(f); fam.set(f, o === 'assisted' || ev === 'assisted' ? 'assisted' : o === 'independent' || ev === 'independent' ? 'independent' : ev) };
   for (const k of cur.toks){
     if (!/^[a-zA-Z]/.test(k.c)) continue;
-    const typed = LG.al.filled.slice(k.s, k.e).every(x => x >= 0);
-    const m = M[k.c] || (M[k.c] = {st: 0, g: 0, a: 0, i: 0, ex: [], days: []});
-    if (seen.has(k.c)) continue; seen.add(k.c);
-    if (!typed){ m.eq = (m.eq || 0) + 1; continue }                 // equivalent spelling: no evidence either way
-    const hidden0 = LN.hide0 && LN.hide0[k.s], assisted = LN.assist.has(k.c) || revealed.slice(k.s, k.e).some(Boolean);
-    if (!hidden0){ m.g++; if (m.st === 0 && m.g >= 2) m.st = 1 }
-    else if (assisted){ m.a++; m.st = Math.max(0, m.st - 1); m.due = 0 }
-    else {
-      m.i++; m.ex = [...new Set([...(m.ex || []), eid])].slice(-6); m.days = [...new Set([...(m.days || []), day])].slice(-6);
-      if (now >= (m.due || 0)){ m.st = Math.min(MAST.gap.length - 1, m.st + 1); m.due = now + MAST.gap[m.st] }
-    }
-    m.last = now; m.v = MAST.version;
+    const c = TexStruct.canonCmd(k.c); if (seen.has(c)) continue; seen.add(c);
+    const m = M[c] || (M[c] = {st: 0, g: 0, a: 0, i: 0, ex: [], days: []});
+    if (!typedCmds.has(c)){ m.eq = (m.eq || 0) + 1; continue }    // equivalent spelling: no evidence either way
+    const ev = !LN.hide0.has(c) ? 'guided' : LN.assist.has(c) || revealed.slice(k.s, k.e).some(Boolean) ? 'assisted' : 'independent';
+    evidence(m, ev, eid, day, now); famEv(TexStruct.family(c), ev);
   }
+  // scripts have no command name: they count for their family when the target has them and the answer does too
+  if (/[\^_]/.test(cur.t) && /[\^_]/.test($('inp').value)) famEv('scripts', revealedList.some(r => /[\^_]/.test(r)) ? 'assisted' : (famM().scripts?.st || 0) >= 1 ? 'independent' : 'guided');
+  for (const [f, ev] of fam){ const m = F[f] || (F[f] = {st: 0, g: 0, a: 0, i: 0, ex: [], days: []}); evidence(m, ev, eid, day, now) }
   save();
   if (learn()) $('s-best').textContent = Object.keys(M).filter(isMastered).length;
 }
+/* Learn picks (pick-1): from a set of candidates near the adaptive difficulty, prefer the expression whose commands
+ * and families are due for review or weak (assisted more often than recalled), add a little for commands not met
+ * yet (at most three new ones count), and a little against expressions made only of mastered material. */
+function learnScore(e, now = Date.now()){
+  const M = mast2(), F = famM(); let s = 0, fresh = 0; const fams = new Set();
+  for (const c of new Set(cmdTokens(e).filter(k => /^[a-zA-Z]/.test(k.c)).map(k => TexStruct.canonCmd(k.c)))){
+    const m = M[c]; fams.add(TexStruct.family(c));
+    if (!m){ if (fresh++ < 3) s += .6; else s -= .8; continue }
+    if (masteredRec(m)){ s -= .3; continue }
+    if (m.st >= 1 && now >= (m.due || 0)) s += 2;
+    if (m.a > m.i) s += 1.5;
+    if (m.st >= 1) s += .5;
+  }
+  if (/[\^_]/.test(e)) fams.add('scripts');
+  for (const f of fams){ const m = F[f]; if (!m) { s += .3; continue } if (masteredRec(m)) continue; if (m.a > m.i) s += .8; if (m.st >= 1 && now >= (m.due || 0)) s += .6 }
+  return s;
+}
+function learnPick(cands){
+  let best = null, bs = -1e9;
+  for (const x of cands){ const sc = learnScore(norm(x.e)) + Math.random() * .4; if (sc > bs){ bs = sc; best = x } }
+  if (best) best.why = +bs.toFixed(2);
+  return best;
+}
 $('learn').addEventListener('click', e => { if (e.target.id === 'ln-tog'){ LN.explain = !LN.explain; store.lnExplain = LN.explain; save(); learnFollow(); focusIn() } });
-$('eq').addEventListener('pointermove', e => { if (!learn() || hintMode || LN.pin != null) return; const el = e.target.closest('[data-h]'); if (el && $('eq').contains(el)) setLink(+el.dataset.h, 'math') });
-$('eq').addEventListener('pointerleave', () => { if (learn()) learnFollow() });
-$('eq').addEventListener('click', e => { if (!learn() || hintMode) return; const el = e.target.closest('[data-h]'); const id = el ? +el.dataset.h : null; LN.pin = LN.pin === id ? null : id; learnFollow() });
-$('src').addEventListener('pointermove', e => { if (!learn() || LN.pin != null) return; const sp = e.target.closest('[data-i]'); if (sp) setLink(innermost(+sp.dataset.i), 'src') });
-$('src').addEventListener('pointerleave', () => { if (learn()) learnFollow() });
+// the drawing: hover shows a piece, click pins it (the hint line and the hint button then speak about that piece)
+const targetOfEl = el => { for (let x = el; x && x !== $('eq'); x = x.parentElement){ if (x.dataset?.h != null && LG.hOf?.has(+x.dataset.h)) return LG.hOf.get(+x.dataset.h) } return -1 };
+$('eq').addEventListener('pointermove', e => { if (!learn() || hintMode || LN.pin != null || !LG.T) return; const t = targetOfEl(e.target); if (t < 0 || t === LG.hover) return; LG.hover = t; $('eq').querySelectorAll('.lk').forEach(x => x.classList.remove('lk')); for (const el of drawnEls(t)) el.classList.add('lk'); learnPaint() });
+$('eq').addEventListener('pointerleave', () => { if (learn()){ LG.hover = -1; learnFollow() } });
+$('eq').addEventListener('click', e => { if (!learn() || hintMode || !LG.T) return; const t = targetOfEl(e.target); LN.pin = LN.pin === t || t < 0 ? null : t; learnFollow() });
 
 // ---------------------------------------------------------------- wide equations: scroll indicator
 function eqBar(){
@@ -2352,7 +2521,7 @@ if (window.LTX_STANDALONE && !window.LTX_RELAY){ document.body.classList.add('st
 window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: (v, at) => matches(v, at), eq: () => ({EQ, warm: eqWarm, get last(){ return eqLast }, loadShard}), get LN(){ return LN }, survLimit, survTarget, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), mastery: (k, n) => mastery(k, n), MAST,
   // test hook: replace the current target in place (same attempt) and rebuild its hint map
   testTarget(t, xc){ cur.raw = t; cur.t = norm(t); cur.ck = canonOf(cur.t); cur.EQ = eqEngine() ? EQ.prepare({src: cur.t, xc: !!xc, q: !xc}) : null; cur.toks = cmdTokens(cur.t); cur.errTok = new Set(); pos = 0; kx(cur.t, $('gT')); tSig = sig($('gT')); setupHints(); hintArm = null; return {mapOK, n: A ? A.spans.length : 0} },
-  fresh(t){ this.testTarget(t); $('inp').value = ''; $('inp').rows = 1; ES = Editor.session(); prevVal = ''; revealed = new Uint8Array(cur.t.length); if (learn()) learnSetup(); else { LG.al = null } return cur.t },
-  get pos(){ return pos }, CT, Contest, PLRate, MC, push: () => push(), ctScore: () => ctScore(), TCR, Rated, RS, ratedDoc, ratedReap, ratedLeft, tcrNow, tcrMp, finalizeIn, costText, credit, get revealed(){ return revealed }, seqHint: () => seqHint(), learnHint: () => learnHint(), LG, learnMove: j => learnMove(j), get ES(){ return ES }, Editor, TexAlign, isMastered: c => isMastered(c), mast2: () => mast2(), get hintArm(){ return hintArm }, setMapOK: v => { mapOK = v }};
+  fresh(t){ this.testTarget(t); $('inp').value = ''; $('inp').rows = 1; ES = Editor.session(); prevVal = ''; revealed = new Uint8Array(cur.t.length); if (learn()) { learnSetup(); learnInput() } else { LG.T = null } return cur.t },
+  get pos(){ return pos }, CT, Contest, PLRate, MC, push: () => push(), ctScore: () => ctScore(), TCR, Rated, RS, ratedDoc, ratedReap, ratedLeft, tcrNow, tcrMp, finalizeIn, costText, credit, get revealed(){ return revealed }, seqHint: () => seqHint(), learnHint: () => learnHint(), LG, TexStruct, learnScore: e => learnScore(e), learnPick: c => learnPick(c), famM: () => famM(), learnKey: e => learnKey(e), get ES(){ return ES }, Editor, TexAlign, isMastered: c => isMastered(c), mast2: () => mast2(), get hintArm(){ return hintArm }, setMapOK: v => { mapOK = v }};
 boot();
 }

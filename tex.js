@@ -69,7 +69,7 @@
       return {items, unsafe};
     }
     function arg(textual) {      // a macro argument: {group} or one token (with its own arguments)
-      const t = peek(); if (!t) return null;
+      const t = peek(); if (!t || t.k === 'close') return null;   // unfinished input: "x^}" has no argument
       if (t.k === 'open') { p++; const L = list(); const c = T[p]; if (c && c.k === 'close') p++; return {k: 'group', s: t.s, e: c ? c.e : src.length, list: L, textual}; }
       return single();
     }
@@ -101,16 +101,19 @@
       if (t.k === 'cmd') {
         if (t.v === 'left') {
           p++; const ld = T[p++]; const L = list(x => x.k === 'cmd' && x.v === 'right');
-          const r = T[p++]; const rd = T[p++];
-          return {k: 'lr', s: t.s, e: rd ? rd.e : src.length, list: L, ld: ld ? [ld.s, ld.e] : null, rhead: r ? r.s : src.length};
+          // unfinished input: only an actual \right closes the group (a stray } is left for the enclosing list)
+          const r = T[p] && T[p].k === 'cmd' && T[p].v === 'right' ? T[p++] : null; const rd = r ? T[p++] : null;
+          const e = rd ? rd.e : r ? r.e : (T[p - 1] ? Math.max(T[p - 1].e, ld ? ld.e : t.e) : src.length);
+          return {k: 'lr', s: t.s, e, list: L, ld: ld ? [ld.s, ld.e] : null, rhead: r ? r.s : e};
         }
         if (t.v === 'begin') {
           p++; const nm = arg(true); const name = nm ? src.slice(nm.s + 1, nm.e - 1) : '';
           let bodyStart = nm ? nm.e : t.e;
           if (ARRAYENV.test(name) && T[p] && T[p].k === 'open') { const sp = arg(true); bodyStart = sp.e; }
           const L = list(x => x.k === 'cmd' && x.v === 'end');
-          const en = T[p++]; const nm2 = arg(true);
-          return {k: 'env', name, s: t.s, e: nm2 ? nm2.e : src.length, list: L, head: [t.s, bodyStart], tail: [en ? en.s : src.length, nm2 ? nm2.e : src.length]};
+          const en = T[p] && T[p].k === 'cmd' && T[p].v === 'end' ? T[p++] : null; const nm2 = en ? arg(true) : null;
+          const e = nm2 ? nm2.e : en ? en.e : (T[p - 1] ? Math.max(T[p - 1].e, bodyStart) : src.length);
+          return {k: 'env', name, s: t.s, e, list: L, head: [t.s, bodyStart], tail: [en ? en.s : e, e]};
         }
         if (DELIMSZ.test(t.v)) { p++; const d = T[p++]; return {k: 'leaf', s: t.s, e: d ? d.e : t.e}; }
         if (ARGS[t.v] !== undefined) return command();
@@ -124,11 +127,14 @@
       while (T[p] && (T[p].k === 'scr' || T[p].k === 'prime')) {
         const t = T[p++];
         if (t.k === 'prime') { node.e = t.e; continue; }
-        const a = arg(false); if (!a) break; node.scripts.push({op: t.v, s: t.s, arg: a}); node.e = a.e;
+        const a = arg(false); if (!a) { node.e = t.e; break; } node.scripts.push({op: t.v, s: t.s, arg: a}); node.e = a.e;
       }
       return node;
     }
     const top = list();
+    // a stray closing brace (only in unfinished input; bank targets are balanced) does not end the parse: it becomes a
+    // leaf marked stray and the rest of the source is still read
+    while (p < T.length){ const t = T[p++]; top.items.push({k: 'atom', s: t.s, e: t.e, base: {k: 'leaf', s: t.s, e: t.e, stray: true}, scripts: []}); const more = list(); top.items.push(...more.items); top.unsafe = top.unsafe || more.unsafe }
     return {list: top, src};
   }
 
