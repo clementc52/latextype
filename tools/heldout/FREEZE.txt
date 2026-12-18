@@ -1,0 +1,22 @@
+commit b095cfd8c0b6174c6e7fcdde02209432039cd85e
+date 2026-12-17T21:32:25Z
+a234fcc2d21730e2586a6ddc84de267d34e9e8f30d989d61518174700c00046e  canon.js
+42ecb194d783589b294f5d32e3670a4cd0d98657b0a3450cca4f0edb4f1e143e  eqv/eqv.js
+ebde32d9cb3f0983432f5577562995f564d42a988c534a084068d5e0dfddfcf2  eqv/adapt.js
+87983c3e9df4f6d66583c1cd3c9f384ba8d6e8a56803873bae999ecdbbe428c3  eqv/geom.js
+41dd7764955e4d9cce96e0060fe7b84dc0b520deee64ec61ed273fd8aea1c53d  eqv/t3.js
+63eadf54705dc47594050993e40d345ff2212a4681f62b100de9038d928accaf  eqv/worker.js
+6222d0b7013eb1b4d5e8ce6b9527a157e5f25dab0219a5bad11cb9a012572f15  eqv/verify.cjs
+ffbd3d63527a383e2a3f5f5099fe78814f0a97a58b6aabc633c5fa6a5c7c2652  eqv/mj/engine.js
+019c30d695ab9f36b182f1895d838a40240e783d0271c3d902a8b661cf05bd58  tools/eqv/package.json
+fcdd8cd6941368d177cc6b498e7890b7141d77cdd6497b3f48a17b46cfbc66ca  tools/eqv/package-lock.json
+cb0e451155fac0a0a4dac3314e57a9075795a8d1f841d506bd410b2a437ceded  tools/eqv/src/mjengine.cjs
+bf43a74574bb3116489cb0e8c89fb7c69c8f6eaa4f71cdae6451682f166a3fec  data/manifest.json
+mj fonts tree 02ed775600a4d6254347f7b20f384b223753b5e51716bf56da4e90c92ec76f3e
+data tree b60bad685ca9a8aeee2b2a01b4069c32afce44fe5c1309e99d1cd8d357aecb27
+site-bank tree de60d745875bdc62aa4e0582821aa407e81aceeb30fa081f2c9101edb5937724
+gh manifest eqv {"version":"eqv-1","canon":"canon-4","katex":"0.16.11","mathjax":"@mathjax/src 4.1.3 + newcm 4.1.3","quarantined":2147,"verified":492} digest sha256:4cc1f32cb4a8dca12f2a29b261a000aa
+verified sha256 4951d5abc2454af2a4e536db4d471d5ac359f6563844b20837ec4a231e89dc9f
+site manifest eqv {"version":"eqv-1","canon":"canon-4","katex":"0.16.11","mathjax":"@mathjax/src 4.1.3 + newcm 4.1.3","quarantined":1418,"verified":493} digest sha256:72c9abd95b1b3d2a97cfaa509438013d
+site verified sha256 6ebfc709ff532b21ebbb7a338de412ba6b243c79f55d0c8ccd22d62a1c8f63f1
+v22.23.5

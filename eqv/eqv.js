@@ -30,7 +30,7 @@
  */
 (function (root) {
   'use strict';
-  const VERSION = 'eqv-1';
+  const VERSION = 'eqv-1.1';
   const LIMITS = {maxLen: 1500, maxTokens: 2000, maxDepth: 64};
 
   // ---- T0: spaces TeX ignores (outside text-mode arguments; a space ending a control word before a letter stays)
@@ -81,12 +81,34 @@
   const ALIAS = {'\\leq': '\\le', '\\geq': '\\ge', '\\neq': '\\ne', '\\rightarrow': '\\to', '\\gets': '\\leftarrow', '\\lbrace': '\\{', '\\rbrace': '\\}',
     '\\land': '\\wedge', '\\lor': '\\vee', '\\lnot': '\\neg', '\\dfrac': '\\frac', '\\tfrac': '\\frac', '\\dbinom': '\\binom', '\\tbinom': '\\binom',
     '\\implies': '\\Longrightarrow', '\\iff': '\\Longleftrightarrow', '\\bm': '\\boldsymbol', '\\Vert': '\\|', '\\lVert': '\\|', '\\rVert': '\\|',
-    '\\vert': '|', '\\lvert': '|', '\\rvert': '|', '\\mid': '|', '\\displaystyle': null, '\\limits': null, '\\nolimits': null, '\\,': null, '\\:': null, '\\;': null, '\\!': null, '\\textstyle': null};
+    '\\vert': '|', '\\lvert': '|', '\\rvert': '|', '\\mid': '|', '\\displaystyle': null, '\\limits': null, '\\nolimits': null, '\\,': null, '\\:': null, '\\;': null, '\\!': null, '\\ ': null, '\\textstyle': null};
+  // eqv-1.1 (held-out dev split): a spacing command is dropped only where TeX treats it as spacing. Before an argument
+  // ({ or [), right after a command that takes one, before \limits, \nolimits or a script, or inside a dimension it changes
+  // what TeX reads (or is an error), so it is kept and the tree tiers decide.
+  const SPACE = new Set(['\\,', '\\:', '\\;', '\\!', '\\ ']);
+  const TAKES_ARG = /^\\(frac|dfrac|tfrac|binom|dbinom|tbinom|genfrac|sqrt|x[a-zA-Z]*arrow|frak|Bbb|overset|underset|stackrel|mathop|mathrel|mathbin|mathord|mathopen|mathclose|mathpunct|mathinner|operatorname\*?|text[a-z]*|mbox|hbox|math[a-z]+|over[a-z]+|under[a-z]+|wide[a-z]+|hat|bar|vec|tilde|dot|ddot|dddot|acute|grave|breve|check|mathring|boxed|cancel|bcancel|xcancel|smash|boldsymbol|bm|pmb|emph|mkern|kern|hskip|mskip|hspace\*?|raisebox|left|right|middle|big|Big|bigg|Bigg|[bB]ig+[lrm]|sideset|substack|begin|end|not|sp|sb|Tilde|Hat|Bar|Vec|Dot|Ddot|Acute|Grave|Breve|Check|ket|bra|braket|set|textsc)$/;
+  function spacingDroppable(t, j){
+    const p = t[j - 1], n = t[j + 1];
+    if (n && (n.v === '^' || n.v === '_' || n.v === "'" || n.v === '\\limits' || n.v === '\\nolimits' || n.v === '\\sp' || n.v === '\\sb')) return false;
+    if (p && (p.v === '^' || p.v === '_' || p.v === '\\\\' || p.v === '\\dots')) return false;
+    if (p && p.k === 'cs' && TAKES_ARG.test(p.v)) return false;
+    if (p && p.v === ']' && n && n.k === '{') return false;   // \xrightarrow[]\,{g}: the group is still an argument
+    // inside a dimension (\mkern-1mu, \hskip 0.5cm): only characters back to the dimension command
+    for (let k = j - 1; k >= 0 && k >= j - 10 && t[k].k === 'ch'; k--) if (t[k - 1] && /^\\(mkern|kern|hskip|mskip|hspace|raisebox)$/.test(t[k - 1].v)) return false;
+    if (p && p.k === 'cs' && /^\\(mkern|kern|hskip|mskip)$/.test(p.v)) return false;
+    return true;
+  }
+  // a delimiter-size command must be followed by a delimiter; \mid is not one in TeX (\vert and | are)
+  const DELIMCMD = /^\\(left|right|middle|big|Big|bigg|Bigg|[bB]ig+[lrm])$/;
   // symbols that never take an argument: braces around one of them as an argument change nothing
   const SYM = /^\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|infty|ell|partial|nabla|prime|hbar|imath|jmath|aleph|emptyset|varnothing|cdot|ldots|cdots|pm|mp|times|star|ast|circ|bullet|dagger|ddagger)$/;
   function t1(t){
     const out = [];
-    for (const x of t){ if (x.k === 'cs' && x.v in ALIAS){ const a = ALIAS[x.v]; if (a) out.push({k: 'cs', v: a}) } else out.push(x) }
+    for (let j = 0; j < t.length; j++){ const x = t[j];
+      if (x.k === 'cs' && SPACE.has(x.v) && !spacingDroppable(t, j)){ out.push(x); continue }
+      if (x.k === 'cs' && x.v === '\\mid' && t[j - 1] && DELIMCMD.test(t[j - 1].v)){ out.push(x); continue }
+      if (x.k === 'cs' && /^\\[dt](frac|binom)$/.test(x.v) && t[j - 1] && (t[j - 1].v === '^' || t[j - 1].v === '_')){ out.push(x); continue }
+      if (x.k === 'cs' && x.v in ALIAS){ const a = ALIAS[x.v]; if (a) out.push({k: 'cs', v: a}) } else out.push(x) }
     // {X} -> X when X is one character or one argument-free symbol and the group is a script or a command argument
     const r = [];
     for (let j = 0; j < out.length; j++){
@@ -118,8 +140,22 @@
     ['\\frown', '\\smallfrown'], ['\\propto', '\\varpropto'], ['\\cdot', '\\centerdot', '\\cdotp'], ['\\hbar', '\\hslash'],
     ['\\triangle', '\\vartriangle', '\\bigtriangleup'], ['\\triangledown', '\\bigtriangledown'], ['\\models', '\\vDash'],
     ['\\approx', '\\thickapprox'], ['\\setminus', '\\smallsetminus'], ['\\emptyset', '\\varnothing'], ['\\colon', ':']];
+  // eqv-1.1: \mid, \vert, \lvert, \rvert and | are one glyph under the published policy (aliases), so they count as one
+  // member of the \shortmid group; eqv-1 counted \mid against | and rejected the policy's own aliases.
+  const DIST_ALIAS = {'\\vert': '|', '\\lvert': '|', '\\rvert': '|', '\\mid': '|'};
+  DISTINCT[1] = ['|', '\\shortmid'];
   const DIST_OF = new Map(DISTINCT.flatMap(g => g.map(x => [x, g])));
-  function distinctCounts(t){ const c = {}; for (const x of t){ if (DIST_OF.has(x.v) && (x.k === 'cs' || x.k === 'ch')) c[x.v] = (c[x.v] || 0) + 1 } return JSON.stringify(Object.keys(c).sort().map(k => [k, c[k]])) }
+  function distinctCounts(t){ const c = {}; for (const x of t){ const v = DIST_ALIAS[x.v] || x.v; if (DIST_OF.has(v) && (x.k === 'cs' || x.k === 'ch')) c[v] = (c[v] || 0) + 1 } return JSON.stringify(Object.keys(c).sort().map(k => [k, c[k]])) }
+  // eqv-1.1: inputs TeX itself rejects although both engines read them (held-out dev split)
+  function texInvalid(s, it){
+    if (/'\s+\^/.test(s)) return 'TeX: double superscript (space between prime and ^)';
+    for (let j = 1; j < it.length; j++){
+      if (it[j].v === '\\mid' && DELIMCMD.test(it[j - 1].v)) return 'TeX: \\mid is not a delimiter';
+      if (/^\\[dt](frac|binom)$|^\\genfrac$/.test(it[j].v) && (it[j - 1].v === '^' || it[j - 1].v === '_')) return 'TeX: script needs braces';
+      if (SPACE.has(it[j].v) && it[j + 1] && (it[j + 1].v === '\\limits' || it[j + 1].v === '\\nolimits')) return 'TeX: limits must follow an operator';
+    }
+    return null;
+  }
   function create(opts){
     const C = opts.canon, K = opts.katex, cache = new Map(), CACHE_MAX = 512;
     const canonKey = s => { if (cache.has(s)) return cache.get(s); const r = C.canon(s, K); if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value); cache.set(s, r); return r };
@@ -133,6 +169,8 @@
       if (typeof input !== 'string' || input.length > LIMITS.maxLen) return {state: 'reject', tier: 'limits'};
       const it = tokenize(input); if (!it) return {state: 'reject', tier: 'limits'};
       if (!it.length) return {state: 'incomplete', tier: 'empty'};
+      const bad = texInvalid(input, it);
+      if (bad && !texInvalid(T.src, T.tok)) return {state: 'reject', tier: 'T0', why: bad};
       if (str(it) === T.t0) return {state: 'accept', tier: 'T0'};
       if (str(t1(it)) === T.t1) return {state: 'accept', tier: 'T1'};
       if (incomplete(it)) return {state: 'incomplete', tier: 'syntax'};
