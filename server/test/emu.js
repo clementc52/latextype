@@ -7,7 +7,7 @@ const {PGlite} = require('@electric-sql/pglite');
 
 async function makeBackend({items = 2, adminKey = null, now = null} = {}){
   const katex = require(path.join(ROOT, 'kx', 'katex.min.js'));
-  const G = {TCR3: require(path.join(ROOT, 'tcr3.js')), TCR: require(path.join(ROOT, 'tcr.js')), Rated: require(path.join(ROOT, 'rated.js')), TexCanon: require(path.join(ROOT, 'canon.js')), Eqv: require(path.join(ROOT, 'eqv', 'eqv.js')), katex};
+  const G = {TCR3: require(path.join(ROOT, 'tcr3.js')), TCR: require(path.join(ROOT, 'tcr.js')), Rated: require(path.join(ROOT, 'rated.js')), TexCanon: require(path.join(ROOT, 'canon.js')), Eqv: require(path.join(ROOT, 'eqv', 'eqv.js')), MP: require(path.join(ROOT, 'mp.js')), katex};
   G.verified = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/manifest.json'))).eqv.verified);
   const H = require(path.join(ROOT, 'server/supabase/functions/_shared/handlers.js'));
   const db = new PGlite();
@@ -65,6 +65,22 @@ async function makeBackend({items = 2, adminKey = null, now = null} = {}){
     const u = new URL(url), b = body ? JSON.parse(body) : {};
     if (u.pathname === '/functions/v1/game'){ if (method === 'OPTIONS') return [204, null]; const r = await S.handle({headers, body: b}); return [r.status, r.body] }
     const f = auth[u.pathname]; if (f) return f(b, headers);
+    // EMULATED PostgREST: POST /rest/v1/rpc/<fn> runs the function as the role the token gives (anon without one)
+    const m = /^\/rest\/v1\/rpc\/([a-z0-9_]+)$/.exec(u.pathname);
+    if (m && method === 'POST'){
+      if (down) return [503, {message: 'connection refused'}];
+      const tok = (headers.authorization || headers.Authorization || '').replace('Bearer ', ''), uid = access.get(tok) || null;
+      if (tok && !uid && tok !== 'anon') return [401, {code: 'PGRST301', message: 'JWT expired'}];
+      const ty = SIG[m[1]] || {}, ks = Object.keys(b);
+      const vals = ks.map(k => b[k] == null ? null : ty[k] === 'jsonb' ? JSON.stringify(b[k]) : b[k]);
+      const sig = ks.map((k, i) => `${k} => $${i + 1}::${ty[k] || 'text'}`).join(', ');
+      await db.exec(uid ? 'set role authenticated' : 'set role anon');
+      try {
+        await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid || '']);
+        const r = await db.query(`select public.${m[1]}(${sig}) as r`, vals); return [200, r.rows[0].r];
+      } catch (e){ return [/permission denied/.test(e.message) ? 401 : 400, {code: e.code || 'P0001', message: e.message}] }
+      finally { await db.exec('reset role'); await db.query(`select set_config('request.jwt.claim.sub', '', false)`) }
+    }
     return [404, {error: 'not found'}];
   }
   return {handle, db, sent, codes, access, setDown: v => { down = v }, H, S, rpc, G, issue, userBy};

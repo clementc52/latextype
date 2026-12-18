@@ -25,7 +25,7 @@
  * source and its citation are sent once the expression has been settled. */
 (function (root) {
   'use strict';
-  const VERSION = 'tcr3-1';
+  const VERSION = 'mp-1';
   // must equal app.js CONFIG.survival (checked by server/test/server_unit.js)
   const SURV = {lives: 3, d0: 12, dStep: 4, dMax: 96, band: 5, read: 2.5, allow0: 3.2, allowStep: .075, allowMin: 1.35};
   const RATED = {perDay: 5, seqLen: 60, staleS: 120, graceMs: 1500, perBand: 40, excludeAttempts: 40};
@@ -36,8 +36,8 @@
     slots: [{dow: 3, h: 23, title: 'Wednesday tournament'}, {dow: 6, h: 16, title: 'Saturday tournament'}]};
   // ranked_timed / ranked_contest are the old peer-to-peer ranked rooms: they stay closed (not server-authoritative)
   const CAPS = {accounts: true, survival: true, rated_set: true, ranked_duel: true, tournaments: true, leaderboards: true, learning_sync: true,
-    ranked_timed: false, ranked_contest: false};
-  const LIMITS = {answer: [60, 600], rated: [60, 60], account: [3600, 30], export: [3600, 5], learn: [60, 20], mm: [60, 90], read: [60, 120], social: [3600, 60]};
+    ranked_timed: false, ranked_contest: false, mp_rooms: true, mp_speed: true, mp_endurance: true, mp_arena: true, mp_ranked: true};
+  const LIMITS = {answer: [60, 600], rated: [60, 60], account: [3600, 30], export: [3600, 5], learn: [60, 20], mm: [60, 90], read: [60, 120], social: [3600, 60], room: [60, 40], draft: [60, 40]};
 
   const survTarget = k => Math.min(SURV.dMax, SURV.d0 + SURV.dStep * k);
   const survAllow = k => Math.max(SURV.allowMin, SURV.allow0 - SURV.allowStep * k);
@@ -47,7 +47,9 @@
   class Fail extends Error { constructor(status, code){ super(code); this.status = status; this.code = code } }
   const CLIENT = {not_verified: 403, bad_username: 400, username_taken: 409, attempt_running: 409, daily_limit: 429, no_attempt: 404,
     attempt_over: 409, sequence_done: 409, not_pending: 409, bad_claim: 400, too_large: 413, sync_off: 409, version_conflict: 409,
-    not_started: 425, no_match: 404, match_full: 409, bad_country: 400, no_user: 404};
+    not_started: 425, no_match: 404, match_full: 409, bad_country: 400, no_user: 404,
+    no_room: 404, not_host: 403, room_busy: 409, room_full: 409, room_closed: 403, not_member: 403, not_enough_players: 409, not_player: 403,
+    not_active: 425, time_up: 409, already_solved: 409, username_needed: 409};
 
   function make(deps){
     const {rpc, getUser, deleteUser, game} = deps, now = deps.now || Date.now, T3 = game.TCR3;
@@ -131,6 +133,22 @@
       await call('set_rating3', {p_user: uid, p_state: st, p_sum: sum, p_detail: {why, attempts: list.length}, p_versions: versions('surv')});
       return sum;
     }
+    // apply tcr-3 observations that do not come from a stored attempt (multiplayer Speed and Endurance matches)
+    async function applyObs(uid, source, obs, detail){
+      const at = now();
+      for (let tries = 0; tries < 4; tries++) {
+        const r = await call('rating3_get', {p_user: uid}), st = stateOf(r);
+        const res = T3.apply(st, {id: source, at, mode: 'match', obs});
+        if (!res.applied) return {already: true};
+        const sum = sumOf(res.st, at), before = r && r.state && r.state.v ? sumOf(st, at) : {tcr: null, rd: null, status: 'unrated', rank: 'finite'};
+        try {
+          const out = await call('apply_rating3', {p_user: uid, p_source: source, p_kind: 'mp', p_expect: r ? r.version : 0, p_state: res.st, p_sum: sum, p_before: before, p_after: sum,
+            p_detail: {mode: 'match', ...detail, items: obs.length, explain: res.explain}, p_versions: versions('match'), p_attempt: null});
+          return {applied: out.applied, before, after: sum, explain: res.explain};
+        } catch (e) { if (e.code !== 'version_conflict') throw e }
+      }
+      throw new Fail(503, 'unavailable');
+    }
     async function reap(uid){ for (const id of (await call('stale_attempts', {p_user: uid, p_stale_s: RATED.staleS})) || []) await rate(uid, id, 'abandoned', 'page closed or stopped responding') }
 
     // ---------------------------------------------------------------- sequences
@@ -197,13 +215,15 @@
       async status(){ return {ok: true, version: VERSION, caps: CAPS, tcr: T3.VERSION, ranks: T3.RANKS.map(r => ({id: r.id, name: r.name, min: r.min}))} },
       async me(req){
         const u = await auth(req);
+        if (mp) await mp.sweep(u.id).catch(() => null);
         let r = await call('rating3_get', {p_user: u.id});
         const a = await call('my_account', {p_user: u.id});
         if (!r && a.attempts_today >= 0 && (await call('attempt_obs', {p_user: u.id, p_attempt: null}) || []).length) { await recompute(u.id, 'tcr-1 to tcr-3 migration'); r = await call('rating3_get', {p_user: u.id}) }
         const st = stateOf(r), sum = r && r.state && r.state.v ? sumOf(st, now()) : null;
         const rec = await call('my_records', {p_user: u.id}), today = await call('attempts_count', {p_user: u.id});
         return {id: u.id, verified: a.verified, username: a.username, settings: a.settings, learning_version: a.learning_version,
-          rating: sum, records: rec, today, perDay: {surv: RATED.perDay, timed: TIMED.perDay, match: MATCH.perDay}, profile: await call('my_profile', {p_user: u.id}).catch(() => null)};
+          rating: sum, records: rec, today, perDay: {surv: RATED.perDay, timed: TIMED.perDay, match: MATCH.perDay}, profile: await call('my_profile', {p_user: u.id}).catch(() => null),
+          mp: await call('mp_ratings_get', {p_user: u.id}).catch(() => null)};
       },
       async username(req){ const u = await auth(req); await limit(u, 'account'); return {username: await call('set_username', {p_user: u.id, p_name: String(req.body.name || '')})} },
       async settings(req){ const u = await auth(req); await limit(u, 'account'); const b = req.body;
@@ -213,7 +233,7 @@
           p_show_country: typeof b.show_country === 'boolean' ? b.show_country : null, p_show_aff: typeof b.show_affiliation === 'boolean' ? b.show_affiliation : null}); return {ok: true} },
       async aff_verify(req){ const u = await auth(req); await limit(u, 'account'); return await call('verify_affiliation', {p_user: u.id}) },
       async aff_clear(req){ const u = await auth(req); await limit(u, 'account'); await call('clear_affiliation', {p_user: u.id}); return {ok: true} },
-      async export(req){ const u = await auth(req); await limit(u, 'export'); return {exported_at: new Date(now()).toISOString(), data: await call('export_account', {p_user: u.id})} },
+      async export(req){ const u = await auth(req); await limit(u, 'export'); return {exported_at: new Date(now()).toISOString(), data: {...await call('export_account', {p_user: u.id}), ...(await call('export_account_mp', {p_user: u.id}).catch(() => ({})))}} },
       async delete(req){ const u = await auth(req); await limit(u, 'account');
         const a = await call('my_account', {p_user: u.id});
         if (!a.username || req.body.confirm !== a.username) throw new Fail(400, 'confirm_username');
@@ -289,6 +309,7 @@
       async friends(req){ const u = await auth(req); await limit(u, 'read'); return {friends: await call('friend_list', {p_user: u.id})} },
       async leaderboard(req){ const u = await auth(req); await limit(u, 'read');
         const scope = ['global', 'country', 'university', 'friends', 'nearby'].includes(req.body.scope) ? req.body.scope : 'global';
+        if (['speed', 'endurance', 'arena'].includes(req.body.disc)) return call('mp_leaderboard', {p_user: u.id, p_disc: req.body.disc, p_scope: scope, p_value: String(req.body.value || ''), p_limit: Math.min(100, +req.body.limit || 50)});
         return call('leaderboard', {p_user: u.id, p_scope: scope, p_value: String(req.body.value || ''), p_limit: Math.min(100, +req.body.limit || 50)}) },
 
       // operator: recompute a player's rating after confirmed checker corrections (needs the server's admin key)
@@ -297,6 +318,10 @@
         return {rating: await recompute(String(req.body.user), String(req.body.why || 'checker correction'))};
       }
     };
+    const MPH = root.MPHandlers || (typeof require === 'function' ? require('./mp_handlers.js') : null);
+    const mp = MPH && game.MP ? MPH.make({call, auth, limit, Fail, game, E, render, now, versions, applyObs, integrity,
+      randomBytes: n => { const a = new Uint8Array(n); (root.crypto || require('crypto').webcrypto).getRandomValues(a); return a }, random01: Math.random}) : null;
+    if (mp) Object.assign(ops, mp.ops);
     async function settleClaim(req, claim){
       const u = await auth(req); await limit(u, 'answer');
       const it = await call('reveal', {p_user: u.id, p_attempt: req.body.attempt});
@@ -310,7 +335,7 @@
       try { return {status: 200, body: await ops[op](req)} }
       catch (e) { if (e instanceof Fail) return {status: e.status, body: {error: e.code}}; return {status: 503, body: {error: 'unavailable'}} }
     }
-    return {handle, ops, rate, recompute, obsOf};
+    return {handle, ops, rate, recompute, obsOf, mp, applyObs};
   }
   function cryptoId(){ const a = new Uint8Array(16); (root.crypto || require('crypto').webcrypto).getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join('') }
   const api = {VERSION, SURV, RATED, TIMED, MATCH, TOURN, CAPS, LIMITS, make, survLimit, survTarget, diff};
