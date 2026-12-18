@@ -310,6 +310,11 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
 .av-f input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:44px;flex:1 1 260px}
 .av-f input:focus-visible{outline:1px solid var(--hi);outline-offset:1px}
 .av-c{display:flex;gap:10px;align-items:center;margin:6px 0;color:var(--mid);font-size:14px}.av-c input{width:18px;height:18px;accent-color:#e2e3e6}
+.av-tabs{margin:4px 0 14px;flex-wrap:wrap}.av-tcr{margin:6px 0 4px}.av-big{font-size:40px;color:var(--hi);font-variant-numeric:tabular-nums;line-height:1.1}
+.av-pm{font-size:15px;color:var(--dim);margin-left:10px}.av-st{color:var(--mid);font-size:13px;margin:4px 0 10px}.av-rank{margin:8px 0}
+.rk{font-family:KaTeX_Main,'Times New Roman',serif;font-size:20px;color:var(--hi);padding:0 2px}.av-lb .rk,.av-play .rk,p .rk{font-size:15px}
+.rk-finite{font-style:italic;color:var(--mid)}.rk-aw{border-bottom:3px double var(--hi)}
+.av-lb tr.me td{color:var(--hi);font-weight:600}.av-scope button.on{color:var(--hi);border-color:var(--hi)}.av-play td:last-child{text-align:right}
 .av-sp{color:var(--mid);display:block;margin:6px 0 10px;max-width:100%;height:auto}.av-ach{margin:0;padding-left:18px;color:var(--mid)}
 @media(max-width:820px){.gate,.acctv{padding:18px 16px}.acct{margin-left:0}}
 </style>
@@ -324,7 +329,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
    <div class="seg" id="w-len"><span class="lbl" id="l-len">difficulty</span><div class="btns" id="g-len" role="group" aria-labelledby="l-len"><button data-v="adaptive">adaptive</button><button data-v="any" class="on">mixed</button><button data-v="easy">easy</button><button data-v="medium">medium</button><button data-v="hard">hard</button><button data-v="brutal">brutal</button></div></div>
    <div class="seg" id="w-n"><span class="lbl" id="l-n">length</span><div class="btns" id="g-n" role="group" aria-labelledby="l-n"><button data-v="10" class="on">10</button><button data-v="25">25</button><button data-v="50">50</button><button data-v="0">endless</button></div></div>
    <div class="seg" id="w-time" hidden><span class="lbl" id="l-time">duration</span><div class="btns" id="g-time" role="group" aria-labelledby="l-time"><button data-v="30">30s</button><button data-v="60" class="on">60s</button><button data-v="120">2m</button><button data-v="300">5m</button></div></div>
-   <div class="seg" id="w-sfmt" hidden><span class="lbl" id="l-sfmt">run</span><div class="btns" id="g-sfmt" role="group" aria-labelledby="l-sfmt"><button data-v="standard" class="on">casual</button><button data-v="personal">personal timing</button><button data-v="rated">rated</button></div></div>
+   <div class="seg" id="w-sfmt" hidden><span class="lbl" id="l-sfmt">run</span><div class="btns" id="g-sfmt" role="group" aria-labelledby="l-sfmt"><button data-v="standard" class="on">casual</button><button data-v="personal">personal timing</button><button data-v="rated">rated</button><button data-v="set">ranked set</button></div></div>
    <div class="seg" id="w-field" hidden><span class="lbl" id="l-field">field</span><select id="g-field" aria-labelledby="l-field"></select></div>
   </nav>
  </header>
@@ -492,6 +497,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
 <script src="calib.js"></script>
 <script src="glicko2.js"></script>
 <script src="tcr.js"></script>
+<script src="tcr3.js"></script>
 <script src="rated.js"></script>
 <script src="align.js"></script>
 <script src="struct.js"></script>

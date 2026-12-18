@@ -5,9 +5,9 @@ const path = require('path'), fs = require('fs'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..', '..');
 const {PGlite} = require('@electric-sql/pglite');
 
-async function makeBackend({items = 2} = {}){
+async function makeBackend({items = 2, adminKey = null, now = null} = {}){
   const katex = require(path.join(ROOT, 'kx', 'katex.min.js'));
-  const G = {TCR: require(path.join(ROOT, 'tcr.js')), Rated: require(path.join(ROOT, 'rated.js')), TexCanon: require(path.join(ROOT, 'canon.js')), Eqv: require(path.join(ROOT, 'eqv', 'eqv.js')), katex};
+  const G = {TCR3: require(path.join(ROOT, 'tcr3.js')), TCR: require(path.join(ROOT, 'tcr.js')), Rated: require(path.join(ROOT, 'rated.js')), TexCanon: require(path.join(ROOT, 'canon.js')), Eqv: require(path.join(ROOT, 'eqv', 'eqv.js')), katex};
   G.verified = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/manifest.json'))).eqv.verified);
   const H = require(path.join(ROOT, 'server/supabase/functions/_shared/handlers.js'));
   const db = new PGlite();
@@ -16,16 +16,23 @@ async function makeBackend({items = 2} = {}){
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     grant usage on schema public to anon, authenticated, service_role; grant usage on schema auth to anon, authenticated, service_role;`);
-  await db.exec(fs.readFileSync(path.join(ROOT, 'server/supabase/migrations/20261218000000_accounts_rated.sql'), 'utf8'));
+  for (const f of fs.readdirSync(path.join(ROOT, 'server/supabase/migrations')).sort()) await db.exec(fs.readFileSync(path.join(ROOT, 'server/supabase/migrations', f), 'utf8'));
   const R = require(path.join(ROOT, 'tools/server/load_items.js')).rows(items);
-  for (let i = 0; i < R.length; i += 500){ const ch = R.slice(i, i + 500), v = [], ph = []; ch.forEach((r, j) => { ph.push(`($${j * 6 + 1},$${j * 6 + 2},$${j * 6 + 3},$${j * 6 + 4},$${j * 6 + 5},$${j * 6 + 6})`); v.push(r.sid, r.src, r.t, r.d, r.h, r.st) }); await db.query(`insert into public.rated_items values ${ph.join(',')}`, v) }
-  const JSONB = /^p_(seq|state|before|after|detail|versions|doc)$/, ARR = /^p_(targets|exclude)$/, SETOF = new Set(['rated_candidates', 'stale_attempts']);
+  const COLS = ['sid', 'src', 't', 'd', 'h', 'st', 'aid', 'field', 'kind', 'title', 'au', 'lic'];
+  for (let i = 0; i < R.length; i += 400){ const ch = R.slice(i, i + 400), v = [], ph = []; ch.forEach((r, j) => { ph.push('(' + COLS.map((_, c) => '$' + (j * COLS.length + c + 1)).join(',') + ')'); COLS.forEach(c => v.push(r[c])) }); await db.query(`insert into public.rated_items (${COLS.join(',')}) values ${ph.join(',')}`, v) }
+  // argument types of every public function, from the catalog (so new functions need no test changes)
+  const SIG = {}, SETOF = new Set();
+  for (const r of (await db.query(`select p.proname, pg_get_function_identity_arguments(p.oid) a, p.proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows){
+    SIG[r.proname] = Object.fromEntries((r.a || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const [k, ...t] = x.split(' '); return [k, t.join(' ')] }));
+    if (r.proretset) SETOF.add(r.proname);
+  }
   const pgArr = a => '{' + a.map(x => '"' + String(x).replace(/"/g, '') + '"').join(',') + '}';
   let down = false;
   async function rpc(name, args){
     if (down) throw new Error('connection refused');
-    const ks = Object.keys(args), vals = ks.map(k => JSONB.test(k) ? JSON.stringify(args[k]) : ARR.test(k) ? pgArr(args[k]) : args[k]);
-    const sig = ks.map((k, i) => `${k} => $${i + 1}${JSONB.test(k) ? '::jsonb' : k === 'p_targets' ? '::integer[]' : k === 'p_exclude' ? '::text[]' : ''}`).join(', ');
+    const ty = SIG[name] || {}, ks = Object.keys(args);
+    const vals = ks.map(k => args[k] == null ? null : ty[k] === 'jsonb' ? JSON.stringify(args[k]) : /\[\]$/.test(ty[k] || '') ? pgArr(args[k]) : args[k]);
+    const sig = ks.map((k, i) => `${k} => $${i + 1}::${ty[k] || 'text'}`).join(', ');
     await db.exec('set role service_role');
     try { const r = SETOF.has(name) ? await db.query(`select * from public.${name}(${sig})`, vals) : await db.query(`select public.${name}(${sig}) as r`, vals);
       return SETOF.has(name) ? (name === 'stale_attempts' ? r.rows.map(x => x.stale_attempts) : r.rows) : r.rows[0].r }
@@ -35,7 +42,7 @@ async function makeBackend({items = 2} = {}){
   const codes = new Map(), access = new Map(), refresh = new Map(), sent = [];
   const userBy = async email => (await db.query('select * from auth.users where email = $1', [email])).rows[0];
   const issue = uid => { const a = 'at-' + crypto.randomBytes(12).toString('hex'), r = 'rt-' + crypto.randomBytes(12).toString('hex'); access.set(a, uid); refresh.set(r, uid); return {access_token: a, refresh_token: r, expires_in: 3600, token_type: 'bearer', user: {id: uid}} };
-  const S = H.make({rpc, game: G, random: () => crypto.randomUUID(),
+  const S = H.make({rpc, game: G, random: () => crypto.randomUUID(), adminKey, ...(now ? {now} : {}),
     getUser: async jwt => { const id = access.get(jwt); if (!id) return null; return (await db.query('select * from auth.users where id = $1', [id])).rows[0] || null },
     deleteUser: async id => { await db.query('delete from auth.users where id = $1', [id]); for (const [k, v] of access) if (v === id) access.delete(k) }});
   const auth = {
@@ -60,6 +67,6 @@ async function makeBackend({items = 2} = {}){
     const f = auth[u.pathname]; if (f) return f(b, headers);
     return [404, {error: 'not found'}];
   }
-  return {handle, db, sent, codes, access, setDown: v => { down = v }, H};
+  return {handle, db, sent, codes, access, setDown: v => { down = v }, H, S, rpc, G, issue, userBy};
 }
 module.exports = {makeBackend};

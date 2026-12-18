@@ -91,23 +91,28 @@ const GATE_TEXT = 'This mode contributes to your TeX Competitive Rating (TCR). T
   await shot('b1_rated_config_signed_in');
   // a server-run rated run
   await p.click('#b-start'); await W(4500);
-  const run = await ev(() => ({st: __ltx.G.state, cite: document.getElementById('cite').innerText, t: __ltx.cur && __ltx.cur.t, rated: __ltx.runCfg && __ltx.runCfg.rated}));
-  ok('B: committing starts a rated run whose expressions come from the server', run.rated && run.st === 'ACTIVE' && /game server/.test(run.cite) && !!run.t, JSON.stringify(run).slice(0, 200));
-  await p.focus('#inp'); await p.keyboard.type(run.t, {delay: 15}); await W(1500);
+  const run = await ev(() => ({st: __ltx.G.state, cite: document.getElementById('cite').innerText, t: __ltx.cur && __ltx.cur.t, rated: __ltx.runCfg && __ltx.runCfg.rated, drawn: !!document.querySelector('#eq .katex')}));
+  // tcr-3 (ported): the page receives only the server's rendering, never the source, so the check types the source read from the database
+  ok('B: committing starts a rated run whose expressions come from the server, drawn without their source on the page', run.rated && run.st === 'ACTIVE' && /game server/.test(run.cite) && run.t === '' && run.drawn, JSON.stringify(run).slice(0, 200));
+  const src0 = (await be.db.query(`select seq -> (k - 1) ->> 'src' as s from public.rated_attempts order by created_at desc limit 1`)).rows[0].s;
+  await p.focus('#inp'); await p.keyboard.type(src0, {delay: 15}); await W(2000);
   const solved = (await be.db.query(`select obs from public.rated_attempts order by created_at desc limit 1`)).rows[0].obs;
   ok('B: the answer is checked and timed by the server: solved', solved.length === 1 && solved[0].kind === 'solved', JSON.stringify(solved));
   for (let i = 0; i < 4; i++){ await W(900); await ev(() => __ltx.G.state === 'ACTIVE' && __ltx.skip()); await W(1800) }
   await W(2500);
   const res = await ev(() => ({over: document.getElementById('over').classList.contains('show'), tcr: document.getElementById('r-tcr').textContent}));
   const evs = (await be.db.query(`select kind, after from public.rating_events`)).rows;
-  ok('B: four misses end the run; the server rates it once and the results say "official TCR"', res.over && /official TCR|survival skill/.test(res.tcr) && evs.length === 1 && evs[0].kind === 'surv', res.tcr);
+  ok('B: four misses end the run; the server rates it once and the results explain the TCR change', res.over && /TCR \d+/.test(res.tcr) && /game server/.test(res.tcr) && evs.length === 1 && evs[0].kind === 'surv', res.tcr);
   ok('B: nothing about the rated run was computed in this browser', await ev(() => !JSON.parse(localStorage.getItem('ltx-rated') || '{"attempts":[]}').attempts.length));
   await shot('b2_rated_result');
   await ev(() => { document.getElementById('over').classList.remove('show') });
   // the profile page
   await p.click('#acct-b'); await W(800);
   const prof = await ev(() => document.getElementById('acctv').innerText);
-  ok('B: the profile shows username, official TCR state, survival skill, history and privacy settings', /Learner_1/.test(prof) && /TeX Competitive Rating/.test(prof) && /survival skill/.test(prof) && /privacy/.test(prof) && /download my data/.test(prof));
+  await ev(() => document.querySelector('#acctv [data-pt=settings]').click()); await W(500);
+  const prof2 = await ev(() => document.getElementById('acctv').innerText);
+  // tcr-3 (ported): the rating and the privacy settings are on separate tabs of the account page
+  ok('B: the profile shows username, TCR with its uncertainty, history, fields and (on its own tab) privacy settings', /Learner_1/.test(await ev(() => document.getElementById('acct-b').textContent)) && /±/.test(prof) && /history/.test(prof) && /by mathematical field/.test(prof) && /privacy/.test(prof2) && /download my data/.test(prof2), prof.slice(0, 200));
   ok('B: the email address appears nowhere on the page', !(await ev(() => document.body.innerText.toLowerCase().includes('learner@example.org'))));
   await shot('b3_profile');
   await p.click('#acctv [data-a=export]'); await W(800);
@@ -137,6 +142,7 @@ const GATE_TEXT = 'This mode contributes to your TeX Competitive Rating (TCR). T
   outage = false; await p.reload({waitUntil: 'networkidle0'}); await W(1200);
   // deletion
   await p.click('#acct-b'); await W(600);
+  await ev(() => document.querySelector('#acctv [data-pt=settings]').click()); await W(400);
   await p.click('#acctv [data-a=delete]'); await W(300);
   await p.type('#av-del', 'Learner_1'); await p.keyboard.press('Enter'); await W(1000);
   const left = (await be.db.query(`select (select count(*) from auth.users)::int as u, (select count(*) from public.rating_events)::int as e, (select count(*) from public.profiles)::int as p`)).rows[0];

@@ -231,7 +231,7 @@ const timeLimit = () => cfg.mode === 'multi' && room() ? +room().cfg.time : +cfg
 const roundN = () => timedMode() || surv() ? 0 : cfg.mode === 'multi' && room() ? +room().cfg.n : +cfg.n;
 const diffLabel = d => d === 'any' ? 'mixed' : d;
 function classKey(){
-  if (surv()) return cfg.sfmt === 'personal' ? 'survival · type · personal limits' : cfg.sfmt === 'rated' ? 'survival · type · rated' : 'survival · type · standard limits';
+  if (surv()) return cfg.sfmt === 'personal' ? 'survival · type · personal limits' : cfg.sfmt === 'rated' ? 'survival · type · rated' : cfg.sfmt === 'set' ? 'ranked set · type' : cfg.sfmt === 'match' ? 'ranked duel · type' : 'survival · type · standard limits';
   return [cfg.mode === 'multi' ? 'multiplayer' : cfg.mode, 'type', diffLabel(diffSetting()),
     cfg.mode === 'compete' ? cfg.time + 's' : String(roundN() || '∞'), ranked() ? 'ranked' : 'casual', ...(casualMode() && cfg.field !== 'all' ? [cfg.field] : [])].join(' · ');
 }
@@ -372,7 +372,9 @@ const freeze = () => ({mode: cfg.mode, diff: diffSetting(), im: im(), time: time
   hints: hintsAllowed() ? 'on' : 'off', ranked: ranked(), competitive: competitiveSolo() || cfg.mode === 'multi', cls: classKey(),
   scoring: SCORING_VERSION, canon: window.TexCanon?.CANON.version || '', calib: CAL_VERSION, corpus: corpusId(),
   player: uname(), uid: LB.uid || null, sid: SID, field: casualMode() ? cfg.field : 'all', cons: !!store.cons && soloFilter(),
-  contest: contestMode() ? {np: +room().cfg.np || 5} : null, sfmt: surv() ? cfg.sfmt : null, survModel: surv() && cfg.sfmt === 'personal' ? survModelNow() : null, rated: surv() && cfg.sfmt === 'rated'});
+  contest: contestMode() ? {np: +room().cfg.np || 5} : null, sfmt: surv() ? cfg.sfmt : null, survModel: surv() && cfg.sfmt === 'personal' ? survModelNow() : null, rated: surv() && RATED_FMT.has(cfg.sfmt), srvMode: surv() && RATED_FMT.has(cfg.sfmt) ? (cfg.sfmt === 'set' ? 'timed' : cfg.sfmt === 'match' ? 'match' : 'surv') : null});
+const RATED_FMT = new Set(['rated', 'set', 'match']);
+const runLives = () => runCfg?.srvMode && runCfg.srvMode !== 'surv' ? Infinity : CONFIG.survival.lives;
 // personal survival limits come from the player's own completion-time model, fitted once and frozen for the whole run
 function survModelNow(){ const m = Calib.fit((store.obs || []).filter(o => o.im === 'blind')); return Object.freeze({...m, version: Calib.VERSION + '/' + Calib.SURV.version}) }
 const runLimit = (T, k) => runCfg?.survModel ? Calib.personalLimit(runCfg.survModel, T, k) : survLimit(T, k);
@@ -482,7 +484,7 @@ const survAllow = k => Math.max(CONFIG.survival.allowMin, CONFIG.survival.allow0
 const survLimit = (T, k) => CONFIG.survival.read + T * survAllow(k);
 function timeout(){
   if (G.state !== 'ACTIVE') return;
-  $('stage').classList.add('skipped'); $('msg').textContent = 'time · answer: ' + cur.t; offerReport();
+  $('stage').classList.add('skipped'); $('msg').textContent = cur.srv ? 'time · the source appears below once the server confirms' : 'time · answer: ' + cur.t; if (!cur.srv) offerReport();
   finish('timeout');
 }
 async function present(){
@@ -492,22 +494,23 @@ async function present(){
   if (!G.valid(tok) || G.state !== 'TRANSITIONING') return;
   if (!x){ $('msg').textContent = 'no more equations at this setting'; return complete() }
   G.dispatch('present');
-  const t = norm(x.e);
-  cur = {raw: x.e, t, p: x.p, T: x.T, D: diff(x.T), k: x.k, id: x.id, sid: x.sid || null, lic: x.lic || null, toks: cmdTokens(t), errTok: new Set(), ck: canonOf(t), attempt: G.attempt.id};
-  cur.ex = x.ex || null; cur.xq = x.q; cur.EQ = eqEngine() ? EQ.prepare({src: t, xc: !!(man.eqv && x.h && x.q === false), q: x.q !== false}) : null; eqLast = null;
+  const t = x.srv ? '' : norm(x.e);
+  cur = {raw: x.e, t, p: x.p, srv: !!x.srv, srvK: x.srv ? x.k2 : null, iki: [], T: x.T, D: diff(x.T), k: x.k, id: x.id, sid: x.sid || null, lic: x.lic || null, toks: cmdTokens(t), errTok: new Set(), ck: canonOf(t), attempt: G.attempt.id};
+  cur.ex = x.ex || null; cur.xq = x.q; cur.EQ = !x.srv && eqEngine() ? EQ.prepare({src: t, xc: !!(man.eqv && x.h && x.q === false), q: x.q !== false}) : null; eqLast = null;
   if (eqW && cur.EQ) eqW.postMessage({type: 'prep', target: t});   // the worker draws the target now, so a later slow check only draws the answer
   if (cur.ck.ok && x.h && man.canon === TexCanon.CANON.version && cur.ck.hash !== x.h) console.warn('canonical hash differs from the precomputed one', x.id);
   pos = 0; errAt = -1; started = 0; keys = 0; errs = 0; pasted = false; lastLen = 0; typed = 0; KS.reset(); prevVal = ''; ES = Editor.session(); $('inp').rows = 1;
-  targetHTML = kh(t) || kh(x.e);
+  targetHTML = x.srv ? x.html : kh(t) || kh(x.e);
   kx(t, $('gT')); tSig = sig($('gT'));
   $('stage').classList.remove('skipped', 'late', 'cd', 'crit', 'shk');
   setupHints();
+  if (x.srv) $('eq').innerHTML = x.html;
   $('tag').textContent = tagText();
   $('eq').style.fontSize = t.length > 160 ? 'clamp(14px,2vw,22px)' : t.length > 90 ? 'clamp(16px,2.6vw,27px)' : '';
   $('eq').scrollLeft = 0; eqBar();
   setProgress();
   const [id, title, au, cat] = x.p;
-  if (x.srv) $('cite').innerHTML = '<span class="k">rated expression · chosen, timed and checked by the game server</span>'; else
+  if (x.srv) $('cite').innerHTML = srvCiteHTML(); else
   $('cite').innerHTML = `<span class="k">${x.ex && !x.ex.whole ? 'part of an expression ' : ''}${esc(KIND[x.k] || '')} of</span><br><a class="t" href="https://arxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">${richTitle(title)}</a><br>${esc(au)} <span class="k">· arXiv:${esc(id)} · ${esc(cat || '')} · ${esc(LIC_TEXT[x.lic] || '')}</span>`;
   $('msg').textContent = lastMsg; lastMsg = '';
   if (!runCfg.contest) $('inp').value = '';
@@ -523,7 +526,8 @@ async function present(){
   tick();
 }
 function shake(){ const st = $('stage'); st.classList.remove('shk'); void st.offsetWidth; st.classList.add('shk') }
-const tagText = () => cur ? `${tier(cur.D)} · ${KIND[cur.k] || ''}` + (round?.sv ? ` · ${round.sv.k + 1}` : '') : '';
+const tagText = () => cur ? (cur.srv ? `${tier(cur.D)} · ${SRV.label}` + (SRV.n && SRV.mode !== 'surv' ? ` · ${round.sv.k + 1} / ${SRV.n}` : ` · ${round.sv.k + 1}`) + srvVs()
+  : `${tier(cur.D)} · ${KIND[cur.k] || ''}` + (round?.sv ? ` · ${round.sv.k + 1}` : '')) : '';
 function setProgress(now){
   const N = runCfg ? runCfg.n : roundN(), i = round ? round.list.length : 0;
   if (runCfg?.mode === 'survival' || (!runCfg && surv())) return;
@@ -640,6 +644,7 @@ function onInput(e){
   if (op && op.kind === 'type' && op.ins){ markStart(at); KS.first(at) }
   if (op && op.kind === 'paste') pasted = true;
   if (op && op.del){ clearTimeout(onInput.w); const es = ES, t = cur.t; onInput.w = setTimeout(() => { if (ES === es) Editor.warm(es, t, TexAlign) }, 120) }
+  if (cur.srv && op && op.kind === 'type' && cur.lastKey) cur.iki.push(at - cur.lastKey); if (op && op.kind === 'type') cur.lastKey = at;
   prevVal = v; lastLen = v.length; keys++; hesitation(v);
   el.rows = Math.min(8, Math.max(1, (v.match(/\n/g) || []).length + 1));
   if (!v.trim()){ $('pv').textContent = ''; return }
@@ -647,6 +652,7 @@ function onInput(e){
   const h = kh(v);
   $('pv').innerHTML = h ? h.replace('class="katex-display"', 'class=""') : '<span style="color:var(--dim)">…</span>';
   // an answer is judged only once composed text is committed, so IME input is counted before it can finish the equation
+  if (cur.srv){ if (!composing && ES.comp === null) srvSend(v, at, false); return }
   if (h && !composing && ES.comp === null && matches(v, at)) solve(at);
 }
 // the answer box's listeners are delegated from its container: a contest swaps in one textarea per problem (each
@@ -705,7 +711,8 @@ function finish(kind, at){
     ms: Math.round(ms), read: KS.firstAt && presentAt ? Math.max(0, Math.round(KS.firstAt - presentAt)) : null,
     lim: round.sv ? Math.round(runLimit(cur.T, round.sv.k) * 1000) : null, sid: cur.sid, lic: cur.lic, entered: ed.entry, deleted: ed.deleted, corr: ed.corrections, restr: ed.restructured, eff: +ed.efficiency.toFixed(3), undo: ed.undo, ev: ed.version,
     len: ansLen, acc: +a.toFixed(3), pts: sc.pts, I: +I.toFixed(3), im: runCfg.im, mode: runCfg.mode, at: Date.now(), sv: SCORING_VERSION, cv: CAL_VERSION};
-  round.list.push({e: cur.t, p: cur.p, kind, D: cur.D, pts: sc.pts, k: cur.k, I, obs});
+  round.list.push({e: cur.t, p: cur.p, kind, D: cur.D, pts: sc.pts, k: cur.k, I, obs, srvK: cur.srvK});
+  if (cur.srv) srvFill(round.list[round.list.length - 1]);
   if (runCfg.diff === 'adaptive' && kind !== 'pasted') irtUpdate(runCfg.im, cur.D, outcome(kind === 'solved', I, a, ms, cur.T));
   if (kind === 'solved'){
     lastMsg = $('msg').textContent = `last: +${sc.pts} pts · ${(ms / 1000).toFixed(1)}s${I > 0 ? ` · credit ${Math.round(credit(I) * 100)}%` : ''}${streak >= 2 ? ` · streak ${streak + 1}` : ''}`;
@@ -722,8 +729,9 @@ function finish(kind, at){
   let over = false;
   if (round.sv){
     const sv = round.sv; sv.k++;
-    if (kind === 'solved') sv.maxD = Math.max(sv.maxD, cur.D); else sv.miss++;
-    if (sv.miss > CONFIG.survival.lives) over = true;
+    if (kind === 'solved') sv.maxD = Math.max(sv.maxD, cur.D); else if (!(cur.srv && cur.srvK <= SRV.settled)) sv.miss++;   // the server's count is already in
+    if (sv.miss > runLives()) over = true;
+    if (cur.srv && SRV.n && sv.k >= SRV.n) over = true;
   }
   if (runCfg.contest){ const nx = ctNext(); if (nx < 0) over = true; else CT.cur = nx; ctRender() }
   save(); upd(); mpProgress();
@@ -735,9 +743,10 @@ function finish(kind, at){
 }
 function solve(at){
   if (G.state !== 'ACTIVE') return;
+  if (cur?.srv && !cur.srvOk) return;     // a server expression is solved only by the server's verdict
   // an answer completed after its deadline does not count (the deadline check uses the input's own time)
-  if (exprDL && !Clock.accepts(exprDL, at ?? Clock.now())) return timeout();
-  if (matchDL && !Clock.accepts(matchDL, at ?? Clock.now())) return;
+  if (exprDL && !cur?.srv && !Clock.accepts(exprDL, at ?? Clock.now())) return timeout();
+  if (matchDL && !cur?.srv && !Clock.accepts(matchDL, at ?? Clock.now())) return;
   exitHintMode(false); const st = $('stage'); st.classList.remove('flash'); void st.offsetWidth; st.classList.add('flash'); finish('solved', at);
 }
 function offerReport(){
@@ -756,9 +765,9 @@ $('b-report').onclick = async () => {
 function skip(){
   if (!cur || G.state !== 'ACTIVE') return;
   if (runCfg?.contest){ const nx = ctNext(); if (nx >= 0 && nx !== CT.cur) ctSwitch(nx); else note('no other open problem'); return }
-  exitHintMode(false); cur.skipPos = pos; offerReport();
+  exitHintMode(false); cur.skipPos = pos; if (!cur.srv) offerReport();
   $('stage').classList.add('skipped');
-  $('msg').textContent = 'answer: ' + cur.t;
+  $('msg').textContent = cur.srv ? 'skipped · the source appears below once the server confirms' : 'answer: ' + cur.t;
   finish('skipped');
 }
 const wpm = () => round.ms > 0 ? Math.round(round.chars / 5 / (round.ms / 60000)) : 0;
@@ -771,7 +780,7 @@ function upd(){
   $('s-pts').textContent = round.pts.toLocaleString(); $('s-rat').textContent = round.base ? performance_() : '–';
   $('s-wpm').textContent = wpm(); $('s-acc').textContent = accP() + '%';
   $('s-done').textContent = round.solved; $('s-str').textContent = streak;
-  if (round.sv){ $('s-life').textContent = `${round.sv.miss}/${CONFIG.survival.lives}`; const b = store.surv.best; $('s-best').textContent = b ? b.c : '–' }
+  if (round.sv){ $('s-life').textContent = runLives() === Infinity ? String(round.sv.miss) : `${round.sv.miss}/${runLives()}`; const b = store.surv.best; $('s-best').textContent = b ? b.c : '–' }
   else { const pb = pbOf(round.class); $('s-best').textContent = pb ? pb.pts.toLocaleString() : '–' }
 }
 
@@ -793,7 +802,7 @@ function end(){
   let nb = false;
   if (sv){ nb = survRecord(); }
   $('r-tcr').hidden = true;
-  if (sv && runCfg.rated) ratedFinish(sv.miss > CONFIG.survival.lives ? 'failed' : 'completed').then(r => showTcrLine(r));
+  if (sv && runCfg.rated) ratedFinish(sv.miss > runLives() ? 'failed' : 'completed').then(r => showTcrLine(r));
   else if (runCfg.mode !== 'learn'){
     nb = round.solved >= 3 && (!pb || round.pts > pb.pts);
     if (nb){ store.pb3[key] = {pts: round.pts, perf: performance_(), wpm: w, acc: a, at: Date.now(), v: SCORING_VERSION, corpus: runCfg.corpus}; save() }
@@ -806,9 +815,9 @@ function end(){
     infoAvg: round.list.length ? round.info / round.list.length : 0, secs, nb, hardest, lvl, seed: round.seed, verified,
     competitive: runCfg.ranked, place: null, sv: sv ? {c: round.solved, n: sv.k, reach: tier(sv.maxD || 1)} : null};
   if (round.list.length) { store.hist = [...(store.hist || []), {at: Date.now(), m: runCfg.mode, wpm: w, net: netWpm(), acc: a, pts: round.pts, perf: performance_(), n: round.solved, v: SCORING_VERSION, k: key}].slice(-200); save() }
-  $('r-title').textContent = sv ? `run over: ${round.solved} cleared` : runCfg.mode === 'multi' ? 'match complete' : runCfg.mode === 'compete' ? 'time\'s up' : 'round complete';
+  $('r-title').textContent = sv && runCfg.srvMode === 'timed' ? `ranked set: ${round.solved} of ${round.list.length} solved` : sv && runCfg.srvMode === 'match' ? `ranked duel: ${round.solved} of ${round.list.length} solved` : sv ? `run over: ${round.solved} cleared` : runCfg.mode === 'multi' ? 'match complete' : runCfg.mode === 'compete' ? 'time\'s up' : 'round complete';
   $('r-sub').textContent = (nb ? (sv ? (runCfg.rated ? 'best rated run · ' : 'new personal best · ') : `new personal best: ${round.pts.toLocaleString()} pts · `) : '') + key + (runCfg.ranked ? ' · local result, not verified' : '') + (lvl ? ` · adaptive level ${lvl[0]} → ${lvl[1]}` : '')
-    + (sv ? ` · reached ${tier(sv.maxD || 1)} · ${sv.miss > CONFIG.survival.lives ? 'four mistakes' : 'ended'}` : '')
+    + (sv ? ` · reached ${tier(sv.maxD || 1)} · ${sv.miss > runLives() ? 'four mistakes' : 'ended'}` : '')
     + (!sv && runCfg.mode === 'compete' ? typicalText(key) : '');
   $('rw-hint').hidden = !!sv; $('rw-skip').firstChild.textContent = sv ? 'mistakes' : 'skipped';
   $('r-pts').textContent = round.pts.toLocaleString(); $('r-rat').textContent = performance_();
@@ -1671,6 +1680,7 @@ document.addEventListener('keydown', e => {
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey){ exitHintMode() }   // typing returns to the answer box
     return;
   }
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && cur?.srv && G.state === 'ACTIVE'){ e.preventDefault(); return srvSend($('inp').value, Clock.now(), true) }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); return restart() }
   if (G.state !== 'ACTIVE') { if (e.key === 'Escape') e.preventDefault(); return }   // shortcuts act only on a live expression; Tab moves focus normally
   if (e.key === 'Tab'){ e.preventDefault(); enterHintMode() }
@@ -1681,14 +1691,15 @@ $('b-skip').onclick = () => { skip(); focusIn() };
 $('b-new').onclick = () => restart();
 $('b-start').onclick = () => startFromConfig();
 // a rated attempt starts only from the configuration screen, after an explicit commit
-function startFromConfig(){ if (surv() && cfg.sfmt === 'rated') return Account.canRate('survival') ? ratedStart() : showConfig(); startRound() }
+function startFromConfig(){ if (surv() && cfg.sfmt === 'match') return showConfig(); if (surv() && RATED_FMT.has(cfg.sfmt)) return Account.canRate(fmtKind(cfg.sfmt)) ? ratedStart() : showConfig(); startRound() }
+const fmtKind = f => f === 'set' ? 'rated_set' : f === 'match' ? 'ranked_duel' : 'survival';
 function restart(){
   if (cfg.mode === 'multi') return note('in a room, the host starts each match');
   if (G.state === 'VALIDATING') return;                                     // never restart while an answer is being scored
   if (G.inRun() && runCfg?.rated) return askConfirm(RATED_LEAVE, 'end attempt', () => { abandonRun(); G.dispatch('configure'); showConfig() });
   if (casualSurvRun()){ abandonRun(); G.dispatch('configure'); return startRound() }
   if (competitiveRun()) return askConfirm('restart? this run will be abandoned and not recorded', 'restart', () => { abandonRun(); G.dispatch('configure'); startRound() });
-  if (competitiveSolo()){ if (G.inRun()) abandonRun(); if (G.state !== 'CONFIGURATION') G.dispatch('configure'); if (surv() && cfg.sfmt === 'rated') return showConfig(); return startRound() }
+  if (competitiveSolo()){ if (G.inRun()) abandonRun(); if (G.state !== 'CONFIGURATION') G.dispatch('configure'); if (surv() && RATED_FMT.has(cfg.sfmt)) return showConfig(); return startRound() }
   startRound();
 }
 function again(){
@@ -1698,7 +1709,8 @@ function again(){
     if (MP.room){ G.dispatch('lobby'); setView('lobby') } else { G.dispatch('browse'); setView('browser') }
     return;
   }
-  if (surv() && cfg.sfmt === 'rated'){ G.dispatch('configure'); return showConfig() }
+  if (surv() && cfg.sfmt === 'match'){ cfg.sfmt = SRV.prevFmt || 'rated'; store.cfg3 = cfg; save(); paintAll() }
+  if (surv() && RATED_FMT.has(cfg.sfmt)){ G.dispatch('configure'); return showConfig() }
   if (competitiveSolo()) return startRound();
   startRound();
 }
@@ -1715,13 +1727,14 @@ async function presentAgain(){ if (G.state !== 'TRANSITIONING' || !cur) return; 
 
 function showConfig(){
   // TCR-affecting modes need a verified account (acct-1): the gate replaces the game area; nothing starts behind it
-  if (cfg.mode === 'survival' && cfg.sfmt === 'rated' && !Account.canRate('survival')){ cur = null; return AcctUI.gate('survival', {mode: 'survival', sfmt: 'rated'}) }
+  if (cfg.mode === 'survival' && cfg.sfmt === 'match'){ cfg.sfmt = SRV.prevFmt || 'rated'; store.cfg3 = cfg; save(); paintAll() }
+  if (cfg.mode === 'survival' && RATED_FMT.has(cfg.sfmt) && !Account.canRate(fmtKind(cfg.sfmt))){ cur = null; return AcctUI.gate(fmtKind(cfg.sfmt), {mode: 'survival', sfmt: cfg.sfmt}) }
   // competitive solo modes wait on a configuration screen with an explicit start
   setView('config'); cur = null; round = newRound(); upd();
   const t = cfg.mode === 'compete' ? `compete · ${cfg.time}s · ${diffLabel(cfg.diff)} · no pasting · clock starts when each equation appears`
     : cfg.mode === 'survival' ? 'survival · each equation has its own time limit that tightens · 3 mistakes allowed, the 4th ends the run · no hints'
     : `${cfg.mode} · ${diffLabel(cfg.diff)} · ${cfg.n === '0' ? 'endless' : cfg.n + ' equations'} · choose settings above, then start`;
-  const rated = cfg.mode === 'survival' && cfg.sfmt === 'rated', rt = rated ? ratedConfigText() : null;
+  const rated = cfg.mode === 'survival' && RATED_FMT.has(cfg.sfmt), rt = rated ? ratedConfigText() : null;
   const sub = rated ? rt[1] : cfg.mode === 'survival' ? 'casual: no rating · restart or leave any time · settings are locked once the countdown starts' : 'settings are locked once the countdown starts';
   $('eq').innerHTML = `<div class="cfgmsg"><div>${esc(rated ? rt[0] : t)}</div><div class="k">${esc(sub)}</div></div>`;
   $('b-start').innerHTML = (rated ? 'commit and start' : 'start') + '<kbd>↵</kbd>'; $('b-start').disabled = rated && (Account.local() ? !ratedLeft() : /no rated attempts left/.test(rt[0]));
@@ -1788,10 +1801,12 @@ function rankedGate(fmt, intent){ cfgPanel(false); AcctUI.gate(rankedKind(fmt), 
 const srvRated = () => !Account.local() && Account.canRate('survival');
 AcctUI.init({
   setView, esc,
+  play(fmt){ if (G.inRun() && runCfg?.rated) return note('finish the current rated run first'); cfg.mode = 'survival'; cfg.sfmt = fmt; store.cfg3 = cfg; save(); paintAll(); enterMode() },
+  match: id => srvPlayMatch(id), queue: friend => srvQueue(friend), queueStop: () => srvQueueStop(),
   back(v){ if (v === 'gate' && AcctUI.gateOpen) return setView('gate'); enterMode() },
   resume(x){
     // verified: straight back to what the gate interrupted, with the same settings (a rated run still needs its explicit commit)
-    if (x.mode === 'survival'){ cfg.mode = 'survival'; cfg.sfmt = 'rated'; store.cfg3 = cfg; save(); paintAll(); return enterMode() }
+    if (x.mode === 'survival'){ cfg.mode = 'survival'; cfg.sfmt = x.sfmt === 'set' ? 'set' : 'rated'; store.cfg3 = cfg; save(); paintAll(); return enterMode() }
     if (x.mode === 'multi'){ cfg.mode = 'multi'; store.cfg3 = cfg; save(); paintAll(); enterMode();
       if (x.create){ Object.assign(NC, x.create); cfgPanel(true) } else if (x.join) joinRoom(x.join); return }
     enterMode();
@@ -1805,39 +1820,107 @@ AcctUI.init({
   local(){ try { const d = ratedDoc(); return {runs: (d.rated.attempts || []).filter(a => a.state === 'completed' || a.state === 'abandoned').length, tcr: d.tcr?.tcr ?? null} } catch { return null } },
   learning(){ try { const M = Tutor.model(store), st = window.Lesson && Lesson.stageOf ? Lesson.stageOf(M) : 0; return {stage: st ? Lesson.STAGES[st - 1].name : '', text: st ? `Learn: ${Lesson.STAGES[st - 1].name} reached (in this browser${Account.state().me?.settings?.sync_learning ? ', synced to your account' : ''}).` : 'Learn: no stage shown yet.'} } catch { return null } }
 });
-// server-run rated survival: the server picks each expression, times it by its own clock and checks the answer
-const SRV = {a: null, q: Promise.resolve(), k: -1, res: null, diverged: 0};
+/* Server-run rated play (rated survival, the ranked set, ranked duels and tournaments). The server picks every
+ * expression, sends only its rendering (never its source), times it by its own clock and checks the answer. The page
+ * sends the answer as it changes (latest value wins, one request in flight); the server's verdict decides. Once an
+ * expression is settled the server returns its source and paper, which the page shows under the next expression and
+ * in the review. Showing the paper while the expression is live would let anyone look the source up. */
+const SRV = {a: null, mode: 'surv', n: 0, label: '', q: Promise.resolve(), k: -1, res: null, diverged: 0, want: null, busy: false, sent: '', settled: -1,
+  cites: new Map(), prev: null, match: null, poll: 0, view: null, prevFmt: null};
 const srvQ = fn => (SRV.q = SRV.q.then(fn, fn));
-async function srvStart(){
-  const r = await Account.call('rated_start');
-  if (r.status !== 200){
-    const t = {daily_limit: `no rated attempts left today · the next one is available at ${resetTime()}`, attempt_running: 'a rated attempt is still open (another tab, or a page closed during a run); it ends by itself within 2 minutes',
-      username_needed: 'choose a username first (account, top right)', not_verified: 'verify your email address first', rate_limited: 'too many requests; wait a moment'}[r.body.error];
-    showConfig(); sticky(t || 'the game server did not answer: rated play is closed for now, casual survival is open'); return;
-  }
-  SRV.a = r.body.attempt; SRV.k = -1; SRV.res = null; SRV.diverged = 0; SRV.q = Promise.resolve();
+const SRV_ERR = {daily_limit: () => `no attempts of this kind left today · the next one is available at ${resetTime()}`, attempt_running: () => 'a rated attempt is still open (another tab, or a page closed during a run); it ends by itself within 2 minutes',
+  username_needed: () => 'choose a username first (account, top right)', not_verified: () => 'verify your email address first', rate_limited: () => 'too many requests; wait a moment',
+  match_full: () => 'that match is full', no_match: () => 'that match no longer exists', attempt_over: () => 'you already played this match'};
+function srvReset(id, mode, n){
+  Object.assign(SRV, {a: id, mode, n: n || 0, label: mode === 'timed' ? 'ranked set' : mode === 'match' ? (SRV.view?.kind === 'tournament' ? 'tournament' : 'ranked duel') : 'rated survival',
+    k: -1, res: null, diverged: 0, want: null, busy: false, sent: '', settled: -1, q: Promise.resolve(), prev: null});
+  SRV.cites.clear();
+}
+async function srvStart(mode = 'surv'){
+  const r = await Account.call('rated_start', {mode});
+  if (r.status !== 200){ showConfig(); sticky((SRV_ERR[r.body.error] || (() => 'the game server did not answer: rated play is closed for now, casual survival is open'))()); return }
+  srvReset(r.body.attempt, mode, r.body.n);
   await startRound({rated: {id: SRV.a, srv: true}});
 }
 async function srvNext(){
   await SRV.q;
   if (!SRV.a) return null;
-  const r = await Account.call('rated_next', {attempt: SRV.a});
+  let r;
+  for (let i = 0; i < 20; i++){ r = await Account.call('rated_next', {attempt: SRV.a}); if (r.status !== 425) break; await new Promise(f => setTimeout(f, 400)) }   // a match not started yet
   if (r.status !== 200) return null;
   SRV.k = r.body.k;
-  return {e: r.body.src, p: ['', 'rated expression: chosen by the game server', '', '', ''], T: r.body.t, k: 6, id: 'srv-' + r.body.k, sid: null, lic: null, h: 'srv', q: false, srv: true, limMs: r.body.limit_ms};
+  return {e: '', html: r.body.html, p: ['', '', '', '', ''], T: r.body.t, k: 6, k2: r.body.k, id: 'srv-' + SRV.a + '-' + r.body.k, sid: null, lic: null, h: 'srv', q: false, srv: true, limMs: Math.max(1000, r.body.limit_ms - (r.body.elapsed_ms || 0))};
 }
+function srvKs(){
+  const iki = cur?.iki || [], m = iki.length ? iki.reduce((a, b) => a + b, 0) / iki.length : 0;
+  const sd = iki.length > 1 ? Math.sqrt(iki.reduce((a, b) => a + (b - m) ** 2, 0) / (iki.length - 1)) : 0;
+  return {n: keys, span: KS.firstAt ? Math.round(lastInputAt - KS.firstAt) : 0, first: KS.firstAt && presentAt ? Math.round(KS.firstAt - presentAt) : 0, cv: m ? +(sd / m).toFixed(3) : 0, paste: !!pasted};
+}
+// the answer box changed (or Enter: final): send the newest value; one request at a time
+function srvSend(v, at, final){
+  if (!cur?.srv || !SRV.a || G.state !== 'ACTIVE') return;
+  if (!v.trim()) return;
+  SRV.want = {v, at, final, k: cur.srvK, c: cur};
+  if (!SRV.busy) srvPump();
+}
+async function srvPump(){
+  SRV.busy = true;
+  try {
+    while (SRV.want){
+      const w = SRV.want; SRV.want = null;
+      if (w.k === SRV.settled || (w.v === SRV.sent && !w.final)) continue;
+      SRV.sent = w.v;
+      const r = await Account.call('rated_answer', {attempt: SRV.a, k: w.k, src: w.v, final: !!w.final, ks: srvKs()});
+      if (r.status !== 200) continue;                         // 409: settled another way (skip, timeout) or the run ended
+      srvTake(w.k, r.body);
+      if (r.body.settled){
+        if (cur === w.c && G.state === 'ACTIVE'){
+          if (r.body.kind === 'solved'){ cur.srvOk = true; solve(w.at) }
+          else if (r.body.kind === 'void'){ note('this form could not be confirmed either way: the expression is left out and costs nothing'); cur.srvOk = true; finish('skipped', w.at) }
+          else timeout();
+        }
+        break;
+      }
+      if (w.final) note(r.body.void_cap ? 'not accepted · type it as shown' : r.body.verdict === 'incomplete' ? 'not finished yet' : r.body.verdict === 'ambiguous' ? 'this form could not be confirmed: type it as shown' : 'not the same expression yet');
+    }
+  } finally { SRV.busy = false }
+}
+// a settled expression: its citation, the server's count of misses, and the result when the run is over
+function srvTake(k, b){
+  if (!b || !b.settled) return;
+  SRV.settled = Math.max(SRV.settled, k);
+  if (b.item){ SRV.cites.set(k, {...b.item, kind2: b.kind, ms: b.ms}); SRV.prev = SRV.cites.get(k); for (const r of round?.list || []) if (r.srvK === k) srvFill(r); if ($('over').classList.contains('show') && round) renderReview(round.list) }
+  if (round?.sv && typeof b.miss === 'number') round.sv.miss = b.miss;
+  if (b.result) SRV.res = b.result;
+}
+function srvFill(r){
+  const c = SRV.cites.get(r.srvK); if (!c) return;
+  r.e = norm(c.src || ''); r.p = [c.aid || '', c.title || '', c.au || '', c.field || '', c.lic || ''];
+  if (c.kind2 === 'void') r.kind = 'left out'; else if (c.kind2 && c.kind2 !== r.kind) r.kind = c.kind2;
+}
+function srvCiteHTML(){
+  const c = SRV.prev;
+  const prev = c && c.aid ? `<br><span class="k">previous expression ${esc(c.kind || '')} of</span> <a class="t" href="https://arxiv.org/abs/${esc(c.aid)}" target="_blank" rel="noopener">${richTitle(c.title || '')}</a> <span class="k">· ${esc(c.au || '')} · arXiv:${esc(c.aid)}${c.lic ? ' · ' + esc(LIC_TEXT[c.lic] || c.lic) : ''}</span>` : '';
+  return `<span class="k">${esc(SRV.label)} · chosen, timed and checked by the game server · this expression's paper appears once it is settled</span>${prev}`;
+}
+// the page finished an expression on its own (skip, its clock ran out) or after the server's verdict
 function srvObs(o){
-  const id = SRV.a, k = SRV.k, src = $('inp').value;
+  const id = SRV.a, k = cur?.srvK ?? SRV.k, src = $('inp').value;
   srvQ(async () => {
-    if (!id) return;
-    let r = o.kind === 'solved' ? await Account.call('rated_answer', {attempt: id, k, src}) : await Account.call(o.kind === 'timeout' ? 'rated_timeout' : 'rated_skip', {attempt: id, k});
+    if (!id || k <= SRV.settled) return;
+    let r = null;
+    if (o.kind === 'timeout' && src.trim()){                 // the last answer, judged by the server's clock (with its grace period)
+      while (SRV.busy) await new Promise(f => setTimeout(f, 50));
+      if (k <= SRV.settled) return;
+      r = await Account.call('rated_answer', {attempt: id, k, src, final: true, ks: srvKs()});
+      if (r.status === 200 && r.body.settled){ srvTake(k, r.body); if (r.body.kind === 'solved') note('the server received your answer in time: counted as solved'); return }
+    }
+    r = await Account.call(o.kind === 'timeout' ? 'rated_timeout' : 'rated_skip', {attempt: id, k});
     // the page's clock can run slightly ahead of the server's: a timeout claimed early is retried once the server's limit has passed
-    for (let i = 0; i < 3 && r.status === 200 && r.body.early; i++){ await new Promise(f => setTimeout(f, 1200)); r = await Account.call('rated_timeout', {attempt: id, k}) }
-    if (r.status === 200 && r.body.settled === false && o.kind === 'solved'){ SRV.diverged++; r = await Account.call('rated_skip', {attempt: id, k}) }   // the server did not accept the form: counted as a miss
-    if (r.status !== 200){ SRV.res = {error: r.body.error || 'unavailable'}; return }
-    if (r.body.kind && r.body.kind !== (o.kind === 'solved' ? 'solved' : o.kind)) note(`the server counted this one as ${r.body.kind === 'timeout' ? 'out of time' : r.body.kind}`);
-    if (round?.sv && typeof r.body.miss === 'number') round.sv.miss = r.body.miss;
-    if (r.body.result) SRV.res = r.body.result;
+    for (let i = 0; i < 4 && r.status === 200 && r.body.early; i++){ await new Promise(f => setTimeout(f, 1000)); r = await Account.call('rated_timeout', {attempt: id, k}) }
+    if (r.status !== 200){ if (r.status !== 409) SRV.res = SRV.res || {error: r.body.error || 'unavailable'}; return }
+    if (r.body.kind && r.body.kind !== o.kind && !(o.kind === 'skipped' && r.body.kind === 'skipped')) note(`the server counted this one as ${r.body.kind === 'timeout' ? 'out of time' : r.body.kind}`);
+    srvTake(k, r.body);
   });
 }
 function srvFinish(end){
@@ -1848,15 +1931,106 @@ function srvFinish(end){
     SRV.res = r.status === 200 ? r.body.result : {error: r.body.error || 'unavailable'};
   }).then(() => { Account.init().catch(() => {}); return SRV.res });
 }
+const RANK_NAME = id => (window.TCR3?.RANKS.find(r => r.id === id) || {}).name || id || '';
+// the line under the results: what changed and why, in words (no formulas)
+function srvExplain(res){
+  if (!res || res.error) return 'the game server did not confirm this run yet; it is finalized on the server and appears in your rating history';
+  if (res.already) return 'this run was already counted by the game server';
+  const a = res.after, b = res.before || {}, x = res.explain || {};
+  if (!a) return 'rated attempt recorded by the server · no rating changed';
+  const first = b.tcr == null;
+  const parts = [first ? `first rated event: TCR ${a.tcr} ± ${2 * a.rd}` : `TCR ${a.tcr} (${signed(a.tcr - b.tcr)})`];
+  parts.push(a.status === 'established' ? 'established' : a.status === 'provisional' ? 'provisional' : a.status);
+  if (!first) parts.push(`uncertainty ${b.rd} → ${a.rd}`);
+  if (x.solved != null) parts.push(`${x.solved} solved${x.solved ? ` (${x.faster} faster, ${x.slower} slower than expected for your rating before this run)` : ''}${x.failed ? `, ${x.failed} missed or out of time` : ''}`);
+  if (a.rank !== b.rank && a.rank) parts.push(`rank ${RANK_NAME(b.rank) || 'Finite'} → ${RANK_NAME(a.rank)}`);
+  else if (a.status === 'established') parts.push(`rank ${RANK_NAME(a.rank) || 'Finite'}`);
+  parts.push('computed and stored by the game server');
+  if (SRV.diverged) parts.push(`${SRV.diverged} answer${SRV.diverged === 1 ? '' : 's'} not accepted by the server`);
+  return parts.join(' · ');
+}
 function showSrvLine(res){
   if (!$('over').classList.contains('show')) return;
-  const el = $('r-tcr');
-  el.textContent = !res || res.error ? 'the game server did not confirm this run yet; it is finalized on the server and appears in your rating history'
-    : res.est ? `official TCR ${res.after && res.after.status !== 'unrated' ? Math.round(res.after.tcr) + (res.after.status === 'provisional' ? ' (provisional)' : '') : 'unrated (it also needs ranked matches)'} · survival skill ${Math.round(res.after.S)} (${signed(res.after.S - res.before.S)}) · computed and stored by the game server${SRV.diverged ? ` · ${SRV.diverged} answer${SRV.diverged === 1 ? '' : 's'} not accepted by the server` : ''}`
-    : 'rated attempt recorded by the server · no rating changed';
-  el.hidden = false;
+  const el = $('r-tcr'); el.textContent = srvExplain(res); el.hidden = false;
+  if (runCfg?.srvMode === 'match' && SRV.match) srvMatchResult();
 }
 addEventListener('pagehide', () => { if (SRV.a) Account.call('rated_finish', {attempt: SRV.a, end: 'abandoned'}, {keepalive: true}) });
+
+// ---- ranked duels and tournaments: the server pairs players, fixes one sequence for the match and starts it at one time
+async function srvPlayMatch(matchId){
+  if (G.inRun()){ if (runCfg?.rated) return note('finish the current rated run first'); abandonRun() }   // casual play gives way to a ranked match
+  const r = await Account.call('match_join', {match: matchId});
+  if (r.status !== 200){ sticky((SRV_ERR[r.body.error] || (() => 'the game server did not answer: ranked matches are closed for now'))()); return false }
+  const v = r.body.view; SRV.match = matchId; SRV.view = v;
+  if (cfg.sfmt !== 'match') SRV.prevFmt = cfg.sfmt;
+  if (G.state !== 'CONFIGURATION') G.dispatch('configure');
+  cfg.mode = 'survival'; cfg.sfmt = 'match'; paintAll(); setView('play'); $('over').classList.remove('show');
+  srvReset(r.body.attempt, 'match', v.n);
+  // count down to the server's start time (its clock, offset by when this answer arrived)
+  const wait = Date.parse(v.start_at) - Date.parse(v.now) - CD_MS;
+  if (wait > 0){
+    const until = Date.now() + wait, opp = (v.players || []).filter(p => !p.me).map(p => p.username).join(', ');
+    $('eq').innerHTML = `<div class="cfgmsg"><div>${esc(SRV.label)}${opp ? ' · against ' + esc(opp) : ''} · ${v.n} expressions · the same sequence for every player</div><div class="k" id="srv-wait"></div></div>`;
+    await new Promise(f => { const t = setInterval(() => { const l = until - Date.now(); const el = $('srv-wait'); if (el) el.textContent = `starts in ${Math.max(0, Math.ceil((l + CD_MS) / 1000))} s`; if (l <= 0){ clearInterval(t); f() } }, 200) });
+  }
+  clearInterval(SRV.poll); SRV.poll = setInterval(srvPoll, 2500);
+  await startRound({rated: {id: SRV.a, srv: true}});
+  return true;
+}
+async function srvPoll(){
+  if (!SRV.match) return clearInterval(SRV.poll);
+  const r = await Account.call('match_view', {match: SRV.match});
+  if (r.status !== 200) return;
+  SRV.view = r.body;
+  if (G.state === 'ACTIVE' && cur?.srv) $('tag').textContent = tagText();
+  if ($('over').classList.contains('show')) srvMatchResult();
+  if (r.body.state === 'done') clearInterval(SRV.poll);
+}
+function srvVs(){
+  const v = SRV.view; if (!v || runCfg?.srvMode !== 'match') return '';
+  const o = (v.players || []).filter(p => !p.me);
+  return o.length === 1 ? ` · ${o[0].username}: ${o[0].solved} solved${o[0].state === 'abandoned' ? ' (left)' : ''}` : o.length ? ` · ${o.length} others playing` : '';
+}
+function srvMatchResult(){
+  const v = SRV.view; if (!v) return;
+  const el = $('r-tcr'), me = (v.players || []).find(p => p.me);
+  const rows = (v.players || []).slice(0, 10).map(p => `${p.place ? ordinal(p.place) + ' ' : ''}${esc(p.username)}${p.me ? ' (you)' : ''}: ${p.solved} solved${p.state === 'abandoned' ? ', left' : p.state === 'completed' ? '' : ', still playing'}`).join(' · ');
+  let box = $('srv-mres'); if (!box){ box = document.createElement('div'); box.id = 'srv-mres'; box.className = 'k'; el.after(box) }
+  box.innerHTML = (v.state === 'done' ? `${esc(v.kind === 'tournament' ? 'tournament' : 'duel')} finished${me?.place ? ': you placed ' + ordinal(me.place) : ''} · ` : 'waiting for the other players · ') + rows
+    + (v.kind === 'duel' && v.state === 'done' ? ' <button class="linkbtn" id="srv-rematch">rematch</button>' : '')
+    + '<br><span class="k">places are for this match only; your TCR comes from each expression\'s time against its difficulty, the same way in every mode</span>';
+  const rb = $('srv-rematch'); if (rb) rb.onclick = srvRematch;
+}
+const ordinal = n => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+async function srvRematch(){
+  const id = SRV.match, r = await Account.call('rematch', {match: id});
+  if (r.status !== 200) return note((SRV_ERR[r.body.error] || (() => 'the rematch could not be arranged right now'))());
+  if (r.body.match){ $('over').classList.remove('show'); G.dispatch('configure'); return srvPlayMatch(r.body.match) }
+  note('rematch requested: it starts when your opponent accepts');
+  const t0 = Date.now(), t = setInterval(async () => {
+    if (Date.now() - t0 > 60000){ clearInterval(t); return note('no rematch: your opponent did not accept within a minute') }
+    const m = await Account.call('matches');
+    const nx = m.status === 200 && (m.body.matches || []).find(x => x.kind === 'duel' && x.state === 'scheduled' && !x.attempt);
+    if (nx){ clearInterval(t); $('over').classList.remove('show'); G.dispatch('configure'); srvPlayMatch(nx.id) }
+  }, 2500);
+}
+// matchmaking: queue on the server, poll until it pairs this player with someone of similar rating (or a named friend)
+const MM = {on: false, t: 0};
+async function srvQueue(friend){
+  if (MM.on) return {queued: true};
+  const r = await Account.call('mm_join', friend ? {friend} : {});
+  if (r.status !== 200) return {error: (SRV_ERR[r.body.error] || (() => r.body.error === 'no_user' ? 'that player is not on your friends list' : 'matchmaking is not available right now'))()};
+  if (r.body.match){ srvPlayMatch(r.body.match); return {match: r.body.match} }
+  MM.on = true; const t0 = Date.now();
+  MM.t = setInterval(async () => {
+    if (!MM.on) return clearInterval(MM.t);
+    const q = await Account.call('mm_join', friend ? {friend} : {});
+    if (q.status === 200 && q.body.match){ srvQueueStop(true); AcctUI.matchFound && AcctUI.matchFound(); srvPlayMatch(q.body.match) }
+    else if (Date.now() - t0 > 10 * 60e3) srvQueueStop();
+  }, 3000);
+  return {queued: true};
+}
+function srvQueueStop(found){ if (!MM.on) return; MM.on = false; clearInterval(MM.t); if (!found) Account.call('mm_leave') }
 
 // ---------------------------------------------------------------- rated survival + TCR (rated.js, tcr.js)
 /* A rated attempt is committed before its first expression is visible and is consumed from that moment. Its sequence
@@ -1878,7 +2052,7 @@ function mNow(){ if (!RT.doc || !window.Glicko2) return null; const c = RT.cur()
 const tcrNow = (now = Date.now()) => TCR.composite(ratedDoc().tcr || TCR.fresh(), mNow(), now);
 async function ratedStart(){
   if (RS.busy || G.state !== 'CONFIGURATION') return; RS.busy = true;
-  if (!Account.local()){ try { if (Account.canRate('survival')) await srvStart(); else showConfig() } finally { RS.busy = false } return }
+  if (!Account.local() || cfg.sfmt === 'set'){ try { if (Account.canRate(fmtKind(cfg.sfmt))) await srvStart(cfg.sfmt === 'set' ? 'timed' : 'surv'); else showConfig() } finally { RS.busy = false } return }
   try {
     await ratedReap();
     const now = Date.now();
@@ -1996,10 +2170,12 @@ function tcrMp(match, mBefore, mAfter){
   return rtx(d => { d.tcr = d.tcr || TCR.fresh(); const r = TCR.apply(d.tcr, {id: 'mp:' + match, at: now, kind: 'mp', mBefore, m: mAfter, versions: {scoring: SCORING_VERSION}}); if (!r.applied) return false; d.tcr = r.st; return r });
 }
 function ratedConfigText(){
-  if (!Account.local()){ const me = Account.state().me || {}, per = me.perDay || CONFIG.rated.perDay, left = Math.max(0, per - (me.attempts_today || 0));
-    if (!left) return [`rated survival · no rated attempts left today (${per} per day)`, `the next one is available at ${resetTime()} · casual survival is always open`];
-    return [`rated survival · ${me.username || ''} · standard limits · no hints · no pasting · the game server chooses, times and checks every expression · ${left} of ${per} rated attempts left today`,
-      `starting commits an attempt: leaving, restarting or closing the page counts as a finished run · official TCR · resets at ${resetTime()}`] }
+  if (!Account.local() || cfg.sfmt === 'set'){ const me = Account.state().me || {}, m = cfg.sfmt === 'set' ? 'timed' : 'surv', per = (me.perDay || {})[m] || CONFIG.rated.perDay, left = Math.max(0, per - ((me.today || {})[m] || 0));
+    const what = m === 'timed' ? 'ranked set' : 'rated survival';
+    if (!left) return [`${what} · no attempts left today (${per} per day)`, `the next one is available at ${resetTime()} · casual survival is always open`];
+    return [m === 'timed' ? `ranked set · ${me.username || ''} · 20 expressions of rising difficulty · each has its own time limit · no lives, no hints, no pasting · chosen, timed and checked by the game server · ${left} of ${per} left today`
+      : `rated survival · ${me.username || ''} · standard limits · no hints · no pasting · the game server chooses, times and checks every expression · ${left} of ${per} rated attempts left today`,
+      `starting commits an attempt: leaving, restarting or closing the page counts every unplayed expression as missed · official TCR · each paper is shown once its expression is settled · resets at ${resetTime()}`] }
   const left = ratedLeft(), per = CONFIG.rated.perDay, at = resetTime();
   if (!left) return [`rated survival · no rated attempts left today (${per} per day)`, `the next one is available at ${at} · casual survival is always open`];
   return [`rated survival · standard limits · no hints · no pasting · equations chosen for you · ${left} of ${per} rated attempts left today`,
@@ -2144,7 +2320,7 @@ async function boot(){
     $('bank').textContent = `equation bank: ${man.count.toLocaleString()} equations from ${man.papers.toLocaleString()} arXiv papers`;
     poolOrder = [...Array(man.shards).keys()].sort(() => Math.random() - .5);
     const link = readHash(); paintAll(); lbInit();
-    Account.init().then(() => { AcctUI.control(); if (G.state === 'CONFIGURATION' && cfg.mode === 'survival' && cfg.sfmt === 'rated' || AcctUI.gateOpen && Account.canRate(AcctUI.gateKind())) showConfig() }).catch(() => {});
+    Account.init().then(() => { AcctUI.control(); if (G.state === 'CONFIGURATION' && cfg.mode === 'survival' && RATED_FMT.has(cfg.sfmt) || AcctUI.gateOpen && Account.canRate(AcctUI.gateKind())) showConfig() }).catch(() => {});
     if (Account.local()){ ratedReap().then(r => { if (r.length) sticky('an unfinished rated attempt was recorded as abandoned') }).catch(() => {});
       RS.reapT = setInterval(() => ratedReap().catch(() => {}), 5000) }
     const saved = ss.get('ltx-mp');
