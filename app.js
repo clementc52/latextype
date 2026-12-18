@@ -160,7 +160,7 @@ function sameSig(a, b, tol = 1){
 // T = model seconds a fluent LaTeX typist needs (keystroke effort + planning time per structure). D maps T to 1-99.
 const diff = T => Math.max(1, Math.min(99, Math.round(100 * (1 - Math.exp(-T / 25)))));
 const tier = D => D < 25 ? 'easy' : D < 50 ? 'medium' : D < 75 ? 'hard' : 'brutal';
-const KIND = ['from a proof', 'from a proof', 'from a proof', 'displayed in the paper', 'displayed in the paper', 'from the abstract'];
+const KIND = ['from a proof', 'from a proof', 'from a proof', 'displayed in the paper', 'displayed in the paper', 'from the abstract', 'from the text'];
 const credit = I => (1 - Math.min(1, Math.max(0, I))) ** CONFIG.score.hintExp;
 // points available scale with the effort an equation takes, so points per second stay level across difficulties
 // (slightly rising), which removes the incentive to skip hard equations to fish for easy ones in timed play.

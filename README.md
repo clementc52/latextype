@@ -10,9 +10,9 @@ This copy is a static site with no server of its own.
 
 ## Equations
 
-The bank holds 176,298 complete mathematical statements from 96,918 arXiv papers. Every equation cites its paper (arXiv id, title, authors).
+The bank holds 280,954 complete mathematical statements from 98,018 arXiv papers. Every equation cites its paper (arXiv id, title, authors).
 
-Short equations taken from abstracts and from inline proof text are kept only if they are complete statements. That means:
+Short equations taken from abstracts and from inline text are kept only if they are complete statements. That means:
 - a relation (=, ≤, ∈, →, ⊂, …) with a real expression on each side;
 - well formed at both ends;
 - not a measured value or a bare parameter setting;
@@ -21,11 +21,13 @@ Short equations taken from abstracts and from inline proof text are kept only if
 | Source | Equations | Terms |
 | --- | --- | --- |
 | Paper abstracts (arXiv metadata) | 175,326 | arXiv releases descriptive metadata, abstracts included, under [CC0 1.0](https://info.arxiv.org/help/api/tou.html) |
-| Full text of papers under CC BY / CC BY-SA / CC0 / public domain | 972 | The paper's own licence, recorded per paper in `data/manifest.json` |
+| Full text of papers under CC BY / CC BY-SA / CC0 / public domain | 105,628 | The paper's own licence, recorded per paper in `data/manifest.json` |
 
 Equations from papers under arXiv's default non-exclusive licence are not included. That licence does not let third parties redistribute the content ([arXiv reuse policy](https://info.arxiv.org/help/license/reuse.html)).
 
 To have an equation or paper removed, open an issue with its arXiv id. Removed items go on the takedown list in `data/manifest.json`.
+
+104,656 of the full-text equations (from 1,100 papers published 2024 to 2026) come from the held-out test of the answer checker (`tools/heldout/`). Each one was kept only if KaTeX and MathJax agree on it and the checker decided every one of its roughly 20 TeX-labelled test variants correctly. Equations under CC BY-SA keep that licence.
 
 This project is not affiliated with or endorsed by arXiv. Thank you to arXiv for use of its open access interoperability.
 
@@ -37,7 +39,7 @@ An answer is accepted when it is the same notation as the target, not when it me
 2. The KaTeX tree under the notation policy in `canon.js` (canon-4). A different tree is rejected at once.
 3. If the trees match but the target was not cross-checked, or the answer uses a command not seen in cross-checked targets, a Web Worker (`eqv/worker.js`) renders both with MathJax 4.1.3. The MathJax tree and the drawn glyphs must both match. If either differs, the answer is not accepted, and the player can report it.
 
-Before release, every equation in the bank was rendered with both KaTeX and MathJax. The 2,147 equations where the two engines disagree (1.2%) never appear in rated or ranked play.
+Before release, every equation in the bank was rendered with both KaTeX and MathJax. The 2,147 equations where the two engines disagree (0.8%) never appear in rated or ranked play.
 
 `tools/eqv/` holds the offline tooling. It pins katex 0.16.11, @mathjax/src 4.1.3, @unified-latex 1.8.4, @cortex-js/compute-engine 0.224.0 and fast-check 3.23.2; LaTeXML 0.8.8 was installed separately. Bundled MathJax (`eqv/mj/`) is Apache-2.0. Run `npm ci` there to rebuild the worker bundle (`build_worker.cjs`) or rerun the regression suite (`suite/`). `eqv/verify.cjs` runs the same check in Node for anyone who hosts a server that re-checks ranked answers. This copy has no such server.
 
