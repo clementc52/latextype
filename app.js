@@ -999,10 +999,11 @@ function rateOK(){
 }
 function setView(v){
   MP.view = v;
-  for (const c of ['view-play', 'view-browser', 'view-lobby', 'view-race', 'view-config', 'view-lesson', 'view-gate', 'view-account']) document.body.classList.toggle(c, c === 'view-' + v);
+  for (const c of ['view-play', 'view-browser', 'view-lobby', 'view-race', 'view-config', 'view-lesson', 'view-gate', 'view-account', 'view-mpx']) document.body.classList.toggle(c, c === 'view-' + v);
   if (v !== 'lesson' && window.LessonUI) LessonUI.close();
   $('mp').hidden = !(v === 'browser' || v === 'lobby');
-  $('gate').hidden = v !== 'gate'; $('acctv').hidden = v !== 'account';
+  $('gate').hidden = v !== 'gate'; $('acctv').hidden = v !== 'account'; $('mpx').hidden = v !== 'mpx';
+  if (v !== 'mpx' && window.MPUI) MPUI.close();
   $('mp-out').hidden = v !== 'browser'; $('mp-lobby').hidden = v !== 'lobby';
   $('opp').hidden = v !== 'race';
   $('b-concede').hidden = !(v === 'race' && MP.racing && !MP.spec);
@@ -1668,7 +1669,7 @@ $('stage').addEventListener('click', () => { if (!hintMode) focusIn() });
 document.addEventListener('keydown', e => {
   if ($('prof').classList.contains('show') || !$('confirm').hidden) return;
   if (MP.view === 'lesson') return;                                         // the lesson screen has its own keys (lessonui.js)
-  if (MP.view === 'account' || MP.view === 'gate') return;                  // forms and buttons of their own (acctui.js)
+  if (MP.view === 'account' || MP.view === 'gate' || MP.view === 'mpx') return;   // forms and buttons of their own (acctui.js, mpui.js)
   if (e.repeat && (e.key === 'Escape' || e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); return }   // held keys never repeat actions
   if ($('over').classList.contains('show')){ if (e.key === 'Enter' && !/^(BUTTON|INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)){ e.preventDefault(); again() } return }
   if (/^(mp-name|mp-joincode|mp-rname|pf-fb)$/.test(document.activeElement?.id)) return;
@@ -1771,7 +1772,11 @@ function applySetting(key, v){
 function enterMode(){
   $('over').classList.remove('show'); hideConfirm();
   if (G.inRun()) G.dispatch('abandon');
-  if (cfg.mode === 'multi'){ G.dispatch('browse'); cur = null; round = null; $('tag').textContent = 'multiplayer'; $('num').textContent = ''; setView(MP.room ? 'lobby' : 'browser'); if (MP.room) G.dispatch('join'); return }
+  if (cfg.mode === 'multi'){ G.dispatch('browse'); cur = null; round = null; $('tag').textContent = 'multiplayer'; $('num').textContent = '';
+    // the server-run multiplayer (mpui.js) is the default; a peer room this tab is already in keeps its own screens
+    if (MP.room){ setView('lobby'); G.dispatch('join'); return }
+    if (window.MPUI && !MP.legacy){ setView('mpx'); MPUI.open(); return }
+    setView('browser'); return }
   if (competitiveSolo()){ G.dispatch('configure'); showConfig(); return }
   if (cfg.mode === 'learn') return openLesson();
   setView('play'); G.dispatch('configure'); startRound();
@@ -1807,6 +1812,7 @@ AcctUI.init({
   resume(x){
     // verified: straight back to what the gate interrupted, with the same settings (a rated run still needs its explicit commit)
     if (x.mode === 'survival'){ cfg.mode = 'survival'; cfg.sfmt = x.sfmt === 'set' ? 'set' : 'rated'; store.cfg3 = cfg; save(); paintAll(); return enterMode() }
+    if (x.mode === 'multi' && x.mpx){ cfg.mode = 'multi'; store.cfg3 = cfg; save(); paintAll(); MP.legacy = false; setView('mpx'); return MPUI.open(x.mpx) }
     if (x.mode === 'multi'){ cfg.mode = 'multi'; store.cfg3 = cfg; save(); paintAll(); enterMode();
       if (x.create){ Object.assign(NC, x.create); cfgPanel(true) } else if (x.join) joinRoom(x.join); return }
     enterMode();
@@ -1814,12 +1820,19 @@ AcctUI.init({
   unrated(x){
     // an explicit choice: the unrated version of the same activity, never a silent switch
     if (x.mode === 'survival'){ cfg.sfmt = 'standard'; store.cfg3 = cfg; save(); paintAll(); enterMode(); return note('casual survival: no rating') }
+    if (x.mode === 'multi' && x.mpx){ cfg.mode = 'multi'; store.cfg3 = cfg; save(); paintAll(); MP.legacy = false; setView('mpx'); MPUI.state.ranked = false; MPUI.state.screen = 'home'; return MPUI.open() }
     if (x.mode === 'multi'){ enterMode(); if (x.create){ Object.assign(NC, x.create, {rules: 'casual'}); cfgPanel(true) } else if (x.join) mpMsg('that room is ranked: it needs a verified account. Casual rooms are open to everyone.'); return }
     enterMode();
   },
   local(){ try { const d = ratedDoc(); return {runs: (d.rated.attempts || []).filter(a => a.state === 'completed' || a.state === 'abandoned').length, tcr: d.tcr?.tcr ?? null} } catch { return null } },
   learning(){ try { const M = Tutor.model(store), st = window.Lesson && Lesson.stageOf ? Lesson.stageOf(M) : 0; return {stage: st ? Lesson.STAGES[st - 1].name : '', text: st ? `Learn: ${Lesson.STAGES[st - 1].name} reached (in this browser${Account.state().me?.settings?.sync_learning ? ', synced to your account' : ''}).` : 'Learn: no stage shown yet.'} } catch { return null } }
 });
+MPUI.init({
+  gate: (kind, intent) => AcctUI.gate(kind, intent),
+  legacy(){ MP.legacy = true; setView('browser') },
+  account(t, intent){ Account.saveIntent({kind: 'mp_ranked', ...intent}); AcctUI.open(t) }
+});
+$('mp-new-srv').addEventListener('click', () => { MP.legacy = false; setView('mpx'); MPUI.open() });
 /* Server-run rated play (rated survival, the ranked set, ranked duels and tournaments). The server picks every
  * expression, sends only its rendering (never its source), times it by its own clock and checks the answer. The page
  * sends the answer as it changes (latest value wins, one request in flight); the server's verdict decides. Once an

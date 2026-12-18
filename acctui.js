@@ -17,7 +17,7 @@
   const rankName = id => ((R3() && R3().RANKS.find(r => r.id === id)) || {name: id === 'finite' ? 'Finite' : ''}).name;
   const rankOf = r => !r || r.status !== 'established' ? null : r.rank || 'finite';
   const rankSym = id => `<span class="rk rk-${esc(id)}" aria-label="rank ${esc(rankName(id))}">${esc(rankName(id))}</span>`;
-  const KINDS = {survival: 'rated survival', rated_set: 'the ranked set', ranked_duel: 'ranked duels', ranked_timed: 'ranked timed rooms', ranked_contest: 'ranked contests'};
+  const KINDS = {mp_ranked: 'ranked multiplayer', survival: 'rated survival', rated_set: 'the ranked set', ranked_duel: 'ranked duels', ranked_timed: 'ranked timed rooms', ranked_contest: 'ranked contests'};
   const MODE = {surv: 'rated survival', timed: 'ranked set', match: 'duels and tournaments'};
   const FIELD = f => f.replace(/\b\w/, c => c.toUpperCase());
   const when = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
@@ -271,7 +271,7 @@
       signed_out: '', ok: ''}[st];
     const avail = S.backend === 'up';
     $('gate').innerHTML = `<h2 id="gate-title">A verified account is required</h2>
-      <p>This mode contributes to your TeX Competitive Rating (TCR). To maintain fair competition and keep your rating history, please register or sign in with a verified email address.</p>
+      <p>A verified account is required. This mode contributes to your TeX Competitive Rating. Please register or sign in with a verified email address to participate in official competition.</p>
       ${note ? `<p class="k" role="status">${esc(note)}</p>` : ''}
       <div class="lk-act">${st === 'username' ? '<button class="on" data-g="name">choose a username</button>' : st === 'closed' ? '' : `<button class="on" data-g="create" ${avail ? '' : 'disabled'}>Create free account</button><button data-g="signin" ${avail ? '' : 'disabled'}>Sign in</button>`}<button data-g="unrated" class="${st === 'closed' || !avail ? 'on' : ''}">Continue unrated</button></div>
       <p class="k">Free: no adverts, subscriptions or paid tiers. Learning, practice and casual play never need an account.</p>`;

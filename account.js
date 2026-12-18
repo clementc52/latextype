@@ -53,6 +53,14 @@
     if (r.status === 0 || r.status >= 500){ S.err = 'unavailable' }
     return r;
   }
+  // a database function through the database API (only mp_view is open to signed-in users; it checks membership itself)
+  async function rpc(fn, args = {}){
+    if (S.backend !== 'up') return {status: 0, body: {}};
+    const tk = await token(); if (!tk) return {status: 401, body: {}};
+    let r = await req('/rest/v1/rpc/' + fn, {body: args, token: tk, timeout: 6000});
+    if (r.status === 401 && await refresh()) r = await req('/rest/v1/rpc/' + fn, {body: args, token: S.session.access, timeout: 6000});
+    return r;
+  }
   async function loadMe(){
     if (!S.session){ S.me = null; return }
     const r = await call('me');
@@ -117,7 +125,7 @@
   const takeIntent = () => { try { const x = JSON.parse(sessionStorage.getItem(INTENT) || 'null'); sessionStorage.removeItem(INTENT); return x && Date.now() - x.at < 3600e3 ? x : null } catch { return null } };
   const peekIntent = () => { try { return JSON.parse(sessionStorage.getItem(INTENT) || 'null') } catch { return null } };
 
-  const api = {VERSION, init, state: () => S, onChange: f => (subs.add(f), () => subs.delete(f)), call, sendCode, verify, signOut, setUsername, settings,
+  const api = {VERSION, init, state: () => S, onChange: f => (subs.add(f), () => subs.delete(f)), call, rpc, sendCode, verify, signOut, setUsername, settings,
     exportData, deleteAccount, gateState, canRate, local, saveIntent, takeIntent, peekIntent, refresh, configured: () => S.backend !== 'none', _S: S, _C: C};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Account = api;
 })(typeof self !== 'undefined' ? self : this);

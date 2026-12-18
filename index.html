@@ -298,6 +298,46 @@ body.view-lesson main{justify-content:flex-start}
 @media(max-width:820px){.ls-panel{grid-template-columns:minmax(0,1fr)}.ls-teach{border-right:0;border-bottom:1px solid var(--line)}.ls-sum b{min-width:0;display:block}}
 @media (prefers-reduced-motion: reduce){.ls-eq .hl{transition:none}.ls-panel.in>div{animation:none}.ls-eq [data-h],.ls-eq .katex,.ls-prog i,.pill{transition:none}}
 
+/* multiplayer (mp-ui-1): monochrome, keyboard-first, no animation */
+body:not(.view-mpx) #mpx{display:none!important}
+body.view-mpx .stats,body.view-mpx .bar,body.view-mpx .stage,body.view-mpx #copybox,body.view-mpx #blindbox,body.view-mpx main>.ctl,body.view-mpx main>.cite,body.view-mpx main>.how,body.view-mpx .opp,body.view-mpx .ct,body.view-mpx .mp{display:none!important}
+body.view-mpx main{justify-content:flex-start}
+.mpx{display:flex;flex-direction:column;gap:14px}
+.mx-head{display:flex;align-items:center;gap:12px}.mx-head h2{margin:0;color:var(--hi);font-size:19px;display:flex;align-items:center;gap:10px}.mx-head svg{width:26px;height:26px}.mx-head .sp,.mx-row .sp,.mx-list .sp{flex:1}
+.mx-conn{font-size:12px;color:var(--dim)}.mx-conn.slow,.mx-conn.lost{color:var(--ink);border-bottom:1px dotted var(--ink)}
+.mx-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.mx-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:18px;background:var(--panel);min-height:190px}
+.mx-card svg{width:34px;height:34px;color:var(--mid)}.mx-card b{font-size:18px;color:var(--ink)}.mx-card i{font-style:normal;color:var(--mid)}.mx-card span{font-size:13px;color:var(--dim)}.mx-card em{font-style:normal;font-size:12px;color:var(--faint);margin-top:auto}
+.mx-card.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.mx-card.on svg{color:var(--hi)}
+.mx-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.mx-tog{flex:0 0 auto}.mx-sel{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.mx-sel select,.mx-join input{background:var(--bg);color:var(--ink);border:1px solid var(--line);font:inherit;font-size:13px;padding:8px;min-height:40px;border-radius:4px}
+.mx-join{display:flex;gap:6px}.mx-join input{width:130px;text-transform:uppercase;letter-spacing:.08em}
+.mx-note{margin:0}.mx-big{font-size:20px;color:var(--hi);margin:6px 0}.mx-code{letter-spacing:.12em;color:var(--hi)}
+.mx-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.mx-list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line)}.mx-list li.off{opacity:.55}
+.mpx h3{margin:10px 0 4px;font-size:13px;color:var(--mid);font-weight:600}
+.mx-tbl{border-collapse:collapse;width:100%;font-size:13px}.mx-tbl th,.mx-tbl td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}.mx-tbl th{color:var(--dim);font-weight:400}
+.mx-tbl tr.me td{color:var(--hi);font-weight:600}.mx-tbl tr.off td,.mx-tbl tr.out td{color:var(--faint)}
+.mx-barh{width:28%}.mx-barh i{display:block;height:4px;background:var(--mid)}
+.mx-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.mx-side{border-left:1px solid var(--line);padding-left:14px}
+.mx-top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 30px}
+.mx-timer{font-size:52px;line-height:1;color:var(--hi);font-weight:600;font-variant-numeric:tabular-nums;min-width:4ch}
+.mx-stat{display:flex;flex-wrap:wrap;gap:6px 22px;color:var(--dim);font-size:12px}.mx-stat b{display:block;font-size:20px;color:var(--ink);font-weight:600}
+.mx-eq{min-height:90px;display:flex;align-items:center;justify-content:center;font-size:1.35em;padding:10px;overflow-x:auto}
+#mx-inp{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;font:inherit;padding:12px;resize:vertical;min-height:64px}
+#mx-inp:focus-visible{outline:1px solid var(--hi)}
+.mx-cd{font-size:120px;line-height:1;color:var(--hi);text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.mx-allow{height:3px;background:var(--line)}.mx-allow i{display:block;height:3px;background:var(--ink)}
+.mx-wait{border:1px solid var(--line);border-radius:6px;padding:18px;background:var(--panel)}
+.mx-board{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.mx-prob{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:8px;text-align:left;min-height:96px;font-size:12px}
+.mx-prob b{font-size:18px;color:var(--ink)}.mx-prob.cur{border-color:var(--hi);box-shadow:inset 0 0 0 1px var(--hi)}.mx-prob.ex{border-style:dashed}.mx-prob.done b::after{content:" ✓";font-weight:400}
+.mx-slots{display:flex;flex-direction:column;gap:1px}.mx-slot{color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.mx-slot.f{color:var(--mid)}.mx-slot.prov{font-style:italic}
+.mx-sb td,.mx-sb th{text-align:center;padding:4px}.mx-sb td:first-child{text-align:left}
+.mx-rev code{display:block;white-space:pre-wrap;word-break:break-all;color:var(--mid);font-size:12px;margin:4px 0}
+.mx-how p{max-width:72ch;color:var(--mid);font-size:13px}
+@media (max-width:820px){.mx-cards{grid-template-columns:1fr}.mx-card{min-height:0}.mx-grid{grid-template-columns:1fr}.mx-side{border-left:0;padding-left:0}.mx-board{grid-template-columns:repeat(2,1fr)}.mx-timer{font-size:40px}}
 /* accounts (acct-ui-1) */
 .acct{margin-left:auto;font-size:13px}.acct .linkbtn{min-height:36px;padding:6px 8px}.acct .k{color:var(--dim)}
 body:not(.view-gate) #gate,body:not(.view-account) #acctv{display:none!important}
@@ -351,6 +391,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
  <main>
   <div class="mp" id="mp" hidden>
    <div id="mp-out">
+    <p class="k"><button id="mp-new-srv" class="linkbtn">← multiplayer (Speed, Endurance, Arena)</button> · peer rooms: no account, no rating, run by the players' own pages</p>
     <div class="ident"><span class="av" id="mp-ava" aria-hidden="true"></span><b id="mp-me"></b><span class="k" id="mp-status">guest</span>
      <button id="mp-chname" class="linkbtn" aria-expanded="false" aria-controls="mp-namebox">change name</button><span class="k" id="mp-rel"></span>
      <div id="mp-namebox" class="mprow" hidden><input id="mp-name" maxlength="24" placeholder="" autocomplete="off" spellcheck="false" aria-label="username"><button id="mp-namedone">save</button><button id="mp-regen" class="linkbtn">new guest name</button></div></div>
@@ -397,6 +438,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
     <div class="lb" id="mp-last"></div></div>
    <div class="msg" id="mp-msg" aria-live="polite"></div>
   </div>
+  <section id="mpx" class="mpx" hidden aria-label="multiplayer"></section>
   <section id="lesson" hidden aria-label="lesson"></section>
   <section id="gate" class="gate" hidden aria-labelledby="gate-title"></section>
   <section id="acctv" class="acctv" hidden aria-labelledby="av-title"></section>
@@ -498,6 +540,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
 <script src="glicko2.js"></script>
 <script src="tcr.js"></script>
 <script src="tcr3.js"></script>
+<script src="mp.js"></script>
 <script src="rated.js"></script>
 <script src="align.js"></script>
 <script src="struct.js"></script>
@@ -512,6 +555,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
 <script src="config.js"></script>
 <script src="account.js"></script>
 <script src="acctui.js"></script>
+<script src="mpui.js"></script>
 <script>window.LTX_STANDALONE = 1</script>
 <script src="vendor/mqtt.min.js"></script>
 <script src="relay.js"></script>
