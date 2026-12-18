@@ -43,49 +43,43 @@ Before release, every equation in the bank was rendered with both KaTeX and Math
 
 `tools/eqv/` holds the offline tooling. It pins katex 0.16.11, @mathjax/src 4.1.3, @unified-latex 1.8.4, @cortex-js/compute-engine 0.224.0 and fast-check 3.23.2; LaTeXML 0.8.8 was installed separately. Bundled MathJax (`eqv/mj/`) is Apache-2.0. Run `npm ci` there to rebuild the worker bundle (`build_worker.cjs`) or rerun the regression suite (`suite/`). `eqv/verify.cjs` runs the same check in Node for anyone who hosts a server that re-checks ranked answers. This copy has no such server.
 
-## Answer review and learn mode
+## Answer review
 
 After a round, the expression history shows the LaTeX source of every expression and opens by itself when the round had mistakes. Click a piece of the source (or press Enter on it) to see what that piece draws in a small popover. Press the up arrow, or click the same piece again, to widen to the structure around it, and the down arrow to narrow back. The left and right arrows move between pieces, and Escape or a click elsewhere closes it (`review.js`).
 
-Learn mode (below) uses the same drawing and typing aids.
+The review and learn mode share one structure model (`struct.js`) on top of the game's own tolerant parser (`tex.js`). It keeps exact source positions even for unfinished input, and represents commands with their arguments and roles (numerator, radicand, index …), scripts, `\left … \right` groups, environments and nesting. Libraries considered, for suitability and licence:
+- unified-latex 1.8.4 (MIT, 59 KB gzipped) loses positions on unfinished input, such as `x_{i` or `\frac` without arguments, which a learner's answer often is.
+- tree-sitter-latex (MIT) has no maintained npm grammar and needs a 4.7 MB WebAssembly runtime.
+- CodeMirror 6 (MIT; view, state and commands: 90 KB gzipped) would work, but each lesson task is one short line, which a plain text box handles.
+- KaTeX (MIT) draws everything, including the marked drawings used for highlighting; MathJax 4 (Apache-2.0) stays in the answer checker only.
 
-Both use one structure model (`struct.js`) on top of the game's own tolerant parser (`tex.js`), which keeps exact source positions even for unfinished input. Libraries considered:
-- unified-latex 1.8.4 (59 KB gzipped) loses positions on unfinished input, such as `x_{i` or `\frac` without arguments.
-- tree-sitter-latex has no maintained npm grammar and needs a 4.7 MB WebAssembly runtime.
-- CodeMirror 6 (view, state and commands: 90 KB gzipped) would work, but learn mode needs one line of source with highlighting, slot navigation and undo, which a textarea over a mirrored layer gives without a new dependency.
-- KaTeX already draws every fragment, and MathJax stays in the answer checker only.
-
-Tests: `tools/struct/struct_unit.js` (Node) and `tools/struct/t26_review_learn.js` (headless Chrome against a local server).
+Tests: `tools/struct/struct_unit.js` (Node) and `tools/struct/t26_review.js` (headless Chrome against a local server).
 
 ## Learn mode
 
-The aim of learn mode is that you can typeset unfamiliar research expressions on your own afterwards, not that you finish the expression in front of you. It is untimed and unscored. Instead of points, speed and streaks it shows skills mastered, skills in progress, reviews due, how often you get unseen exercises right first time, and how often you recall a skill a day or more later.
+Learn mode is its own screen, untimed and unscored: a sequence of lessons (`lesson.js`, drawn by `lessonui.js`). The aim is that you can typeset unfamiliar research expressions on your own afterwards.
 
-**Skills.** Every expression is split into skills at three levels (`tutor.js`):
-- commands, such as `\frac` or `\mathbb` (spellings that draw the same count as one: `\le` is `\leq`);
-- command families, such as fractions, big operators or fonts;
-- constructions, such as limits on a big operator, a subscript and superscript together, scripts of several symbols, a fraction inside a fraction, a root with an index, `\left … \right`, matrices and cases.
+**A lesson.** The header names the lesson and the constructions it targets, with a progress bar. Under it, the lesson's expression stays on screen for the whole lesson, drawn large, with a button for each construction in it. The selected construction is outlined in the drawing. The panel below has two halves:
+- *Teaching:* a short explanation, the pattern with its parts named (`\frac{numerator}{denominator}`), buttons that light each part in the drawing, and an example whose arguments you can edit while the drawing follows. The first time a construction is opened, its parts light up in turn.
+- *Task:* small exercises on other fragments, never the lesson's expression itself. You *write* a fragment from its drawing and a few words ("Raise z to the power 3"), *fill the gap* in a source with one argument missing, *fix a source* that has a typical mistake (shown with what it draws), or, rarely, *predict* which drawing a source gives. Your answer is drawn as you type.
 
-**Stages.** The tutor picks one skill to focus on and a stage for it, then cuts a new exercise from the bank around that skill. The same fragment is never shown twice.
-1. *Guided* (early and harder). The expression is taught piece by piece (`micro.js`). Each piece is a structure such as a fraction, scripts, a root, a `\left … \right` group or an unfamiliar command. It is highlighted in the drawing and gets one or two micro-exercises chosen from what you have shown on its skills:
-   - *recognise*: which command draws it? (multiple choice, only the first time a command is met);
-   - *predict*: which drawing does this LaTeX give? (multiple choice, at most once per expression, early only);
-   - *complete*: the piece's source with one argument, script or delimited content left empty;
-   - *repair*: a wrong version of the piece (a missing brace, a misspelled command, swapped arguments, a script without braces, a missing `\right`), with what it draws;
-   - *build*: type the piece from the drawing alone;
-   - *combine*: type a piece made of pieces already built (long structures are taught inside out).
-   A right answer is taken as soon as it is typed or chosen. The piece is inked in the drawing and added to the assembled line under it, and the next piece is highlighted, with no button to press. A wrong answer is answered at once with what is wrong in that piece. The rest of the expression (letters, operators, symbols you know) is given.
-2. *From memory.* Only the drawing is shown. Nothing says what is right until you press Enter to check. The first check is the attempt that counts; after it the drawing shows what is right, so you can finish.
-3. *Unseen expression.* A whole research expression that uses the skill together with skills you already know.
-4. *Review.* A skill whose spaced review is due comes back on an expression you have not seen.
+A right answer moves on by itself after a moment; a wrong one is answered at once with what is wrong (a missing backslash, braces, swapped arguments, a script of several symbols without braces, the part that differs). Any construction can be opened in any order and revisited. When each construction is handled, you write the **whole expression** from memory (after a check, the constructions you have right are inked in the drawing), then an **unfamiliar expression** from a paper that uses the same constructions, then see a short summary: what was shown, what was helped or skipped, and when the constructions come back for review.
 
-The first time, you are asked whether you are new to LaTeX. If you know some, you start with unseen whole expressions from memory instead of guided steps, and what you get right counts as transfer. In any guided exercise, Alt+Enter skips the steps and lets you type the whole expression.
+**Adapting to what you know** (from the learner model below):
+- A construction with no evidence is taught: a guided build with the explanation open, then a gap or a prediction, a repair, and a build from memory with the explanation closed.
+- When proficiency is uncertain (some evidence, or you said you know some LaTeX), it starts with one short test from memory. Passed first time, it is done. Otherwise the explanation opens and the exercises follow.
+- When it is established, it is shown as known and the lesson goes straight to the whole expression.
+- You can hide or show the explanation, ask for more practice, skip, press "I know this" (which gives the short test: knowing is shown, never assumed), or go straight to the whole expression. Writing the whole expression right shows every construction in it at once.
 
-Everything works from the keyboard: number keys or arrows and Enter choose, Enter checks, Tab gives a hint, Escape shows the current piece (or the answer), and Alt+Enter types the whole expression. Hints come only when you ask, one step per press. In a guided piece: its template (or, for a repair, what is wrong), then its source; in a choice, one wrong option is taken away. From memory: the structures still needed, then the commands, then the empty template of the part at the cursor (for example `\frac{}{}`), then that part's source. Any skill a hint touched counts as assisted for that exercise. Showing a piece or the answer counts as a failure for what was shown.
+**What counts.** Only the first check of a task counts. An unfinished answer (an unclosed brace) does not use it up. A guided build, a gap or a repair is assisted evidence; a build with the explanation closed, the whole expression and a test are recall; the unfamiliar expression is transfer; a prediction is recognition. Hints come only when you ask, one step at a time (what the construction is, then the command, then the pattern, then the answer). Two hints, or opening the explanation in a from-memory task, make it assisted; the answer shown is a failure. Skipping records nothing, and a pasted answer counts as copying. Recognition and copying are never evidence that you can write a construction. A construction counts as mastered only after it is solid from memory and written right in an unfamiliar expression.
 
-**What counts as evidence.** Each micro-exercise or finished exercise gives its skills one kind of evidence, as a success (right at the first try, with no hint) or a failure: recognition (recognise, predict), assisted completion (complete, repair, or anything after a hint), recall (build, combine, from memory), transfer (an unseen whole expression), or delayed retention (recall a day or more after the skill was last practised). Recognition and copying are never taken as evidence that you can write a skill: they change nothing but a small learning step, and given parts get no evidence at all. A skill counts as *mastered* only after it is solid in exercises and you have also typed it right on an unseen whole expression. It counts as *retained* once you have also recalled it after a delay. Finishing tutorials raises neither.
+**Lessons and prerequisites.** The prototype covers fractions, square roots, superscripts, subscripts, both scripts at once, sums with limits, roots with an index, and constructions inside constructions, in six lessons. Lesson 1 uses the design example `\frac{\sqrt{x}}{1+x^2}` (fraction, then root, then superscript). The prerequisite graph is on constructions (sums need subscripts and superscripts, an index needs roots, nesting needs fractions and scripts); a lesson opens when its prerequisites are practised or known, and the lesson list shows what a locked lesson needs. The next lesson is chosen in this order: a due review (no teaching; each due construction starts as a short test), the first lesson with a construction not yet known, a construction you keep failing, then free practice. Lesson expressions after the first and every unfamiliar expression come from the equation bank (`tools/lesson/build_lessons.js` → `data/lessons.json`). Only expressions that are not quarantined and whose answers the equivalence engine has cross-checked are used, each with its paper. They must use the lesson's constructions and nothing outside the lessons so far (letters, digits, operators and brackets only besides them), so a beginner never meets several unfamiliar things at once; the field picker chooses which papers they come from when that field has them. Explanations, exercises, mistakes and their wording are written per construction in `lesson.js`; every target, broken variant and prediction option was checked to draw (or fail to draw) as intended.
 
-**Choosing the next exercise.** Due reviews come first. Otherwise practice interleaves a working set of three skills (never the same skill twice in a row, and not the same family when another is available), least recently practised first. A skill leaves the set when it is mastered, and the most common skill in the bank that you have not mastered yet takes its place.
+**Highlighting.** The drawing is marked with KaTeX's `\htmlData` at every structure of the source (`tex.js`). A construction's outline is the union of the glyphs, rules and root signs inside its marked part (KaTeX's own boxes are sometimes smaller than what they draw), so a fraction's outline covers its whole denominator. Answers are checked by the game's equivalence engine, as in every mode.
+
+**Keys.** Enter checks; Alt+H hint; Alt+E explanation; Alt+K I know this; Alt+M more practice; Alt+S skip; Alt+← and Alt+→ previous and next construction; Alt+W whole expression; 1–3 choose. Tab moves between controls as usual.
+
+**What was and was not tested.** `tools/lesson/lesson_unit.js` (Node, 710 checks: the content of every construction, the prerequisite graph, plans per proficiency, feedback wording, evidence rules, lesson choice, the corpus lesson data). `tools/lesson/t28_lesson.js` (headless Chrome, 63 checks on the real page and the real equivalence engine) includes two scripted runs. A scripted beginner who gets each first guided build wrong finishes lesson 1 with the keyboard alone and writes the unfamiliar expression right without hints, with every construction reaching mastered in the model. A scripted experienced learner finishes the lesson with three keys besides typing. These scripts show that the paths work and what they cost; they do not show that people learn from them. That needs people, scored on unfamiliar expressions and on recall after a delay, which the game records in this browser.
 
 ### Learner model: what was checked before adopting FSRS and knowledge tracing
 
@@ -111,11 +105,11 @@ Results (`tools/tutor/sim_result.json`):
 - *Delayed post-test.* A week after the last session, the staged tutor reached 0.39 unassisted recall on the 40 most common skills. Retyping guided expressions (the old next-token guidance) reached 0.10.
 - *Sensitivity.* Without the testing-effect assumption, the tutor reached 0.33 against 0.10 (`sim_result_no_testing_effect.json`). That gap still rests on the spacing and retrieval assumptions above.
 
-These numbers check that the model and policy behave as designed under stated assumptions. They are not evidence that people learn better. That needs real players, scored on unseen exercises and delayed recall, which the game records in this browser: the results screen keeps them apart from tutorial completion.
+These numbers check that the model and policy behave as designed under stated assumptions. They are not evidence that people learn better. That needs real players, scored on unseen exercises and delayed recall, which the game records in this browser: the lesson list shows them apart from lesson completion.
 
 Teaching sources: worked-example effect and fading ([Renkl and Atkinson; expertise reversal](https://faculty.engineering.asu.edu/mre/wp-content/uploads/sites/31/2020/02/Exp_Rev_LI06.pdf), [overview](https://en.wikipedia.org/wiki/Worked-example_effect)), retrieval practice, spacing, interleaving, mastery learning and model tracing in intelligent tutoring systems.
 
-Tests: `tools/tutor/tutor_unit.js` (Node, 39 checks), `tools/tutor/micro_unit.js` (Node, 18 checks on 2,000 bank expressions), `tools/tutor/sim.js` (synthetic simulation) and `tools/tutor/t27_tutor.js` (headless Chrome, 48 checks). The simulation was run before the guided micro-exercises existed and models the earlier worked-example stages, so its numbers describe the learner model and the scheduling, not the micro-exercises.
+Tests: `tools/tutor/tutor_unit.js` (Node, 39 checks) and `tools/tutor/sim.js` (synthetic simulation). The simulation predates the lesson screen and models the earlier worked-example stages, so its numbers describe the learner model and the scheduling, not the lessons.
 
 ## Fields and topics
 

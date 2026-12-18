@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>\LaTeX\text{type}</title>
-<meta name="claude:search" content="LaTeX typing game with a black and grey terminal look. Each round shows a rendered equation from a real arXiv paper, mostly from proofs, with its citation; the player types LaTeX that draws the same. Practice, timed compete, survival, private multiplayer rooms (timed and contest) and a learning mode that fills in the source, click-a-piece hints, adaptive difficulty and shareable results. Like a typing test for math notation.">
+<meta name="claude:search" content="LaTeX typing game with a black and grey terminal look. Each round shows a rendered equation from a real arXiv paper, mostly from proofs, with its citation; the player types LaTeX that draws the same. Practice, timed compete, survival, private multiplayer rooms (timed and contest) and a learn mode of interactive lessons that take expressions apart construction by construction, click-a-piece hints, adaptive difficulty and shareable results. Like a typing test for math notation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;800&display=swap">
 <link rel="stylesheet" href="kx/katex.min.css">
@@ -63,17 +63,6 @@ body.view-browser main,body.view-lobby main{justify-content:flex-start;gap:10px}
 .stage.flash{animation:fl .35s}
 @keyframes fl{from{box-shadow:inset 0 0 0 1px var(--hi)}to{box-shadow:inset 0 0 0 1px transparent}}
 .stage.skipped #eq{opacity:.35}
-#src{font-size:clamp(16px,2.1vw,22px);line-height:1.8;word-break:break-all;cursor:text;min-height:2em;padding:4px 2px;white-space:pre-wrap}
-#src span{color:var(--dim)}
-#src .ok{color:var(--ink)}
-#src .hn{color:var(--mid);text-decoration:underline dotted var(--dim)}
-#src .cur{position:relative}
-#src .cur::before{content:"";position:absolute;left:-1px;top:.2em;bottom:.2em;width:2px;background:var(--hi);animation:bl 1s steps(1) infinite}
-#src.idle .cur::before{background:var(--dim)}
-#src .bad{color:var(--err);background:rgba(214,90,79,.14)}
-#src .hid{color:transparent;box-shadow:inset 0 -1px var(--mid)}
-#src .lk{background:rgba(255,255,255,.13)}
-#src .hid.ok{color:var(--ink);box-shadow:none}
 @keyframes bl{50%{opacity:0}}
 .blind{display:none;gap:10px;flex-direction:column}
 .blind.show{display:flex}
@@ -86,51 +75,6 @@ body.view-browser main,body.view-lobby main{justify-content:flex-start;gap:10px}
 #ghost{position:fixed;left:-9999px;top:0;font-size:40px;visibility:hidden;white-space:nowrap}
 #ghost>div{display:inline-block;padding:20px}
 #blindbox{position:relative}
-#lmir{position:absolute;left:0;top:0;width:100%;box-sizing:border-box;font:inherit;font-size:18px;padding:12px 14px;border:1px solid transparent;border-radius:4px;background:var(--panel);color:var(--mid);white-space:pre-wrap;overflow-wrap:break-word;word-break:break-all;overflow:hidden;pointer-events:none}
-body.m-learn #inp{position:relative;background:transparent;color:transparent;caret-color:var(--hi);word-break:break-all}
-body.m-learn #inp::selection{background:rgba(255,255,255,.22);color:transparent}
-body:not(.m-learn) #lmir{display:none}
-#lmir span{transition:color .12s,background-color .12s}
-#lmir .ok{color:var(--hi)}
-#lmir .hd{color:var(--ink)}
-#lmir .pend{color:var(--dim)}
-#lmir .open{text-decoration:underline dotted var(--dim)}
-#lmir .bad{color:var(--err)}
-#lmir .cx{background:rgba(255,255,255,.07)}
-#lmir .lk{background:rgba(255,255,255,.16)}
-#eq.ink .katex{color:var(--dim);transition:color .15s}
-#eq.ink [data-h]{transition:color .15s,background-color .12s}
-#eq.ink [data-h].ok,#eq.ink .bok{color:var(--hi)}
-#eq.ink.done .katex{color:var(--hi)}
-@media (prefers-reduced-motion: reduce){#lmir span,#eq.ink .katex,#eq.ink [data-h]{transition:none}}
-#lmir .gap{display:inline-block;width:0;height:1.05em;vertical-align:-.15em;outline:1px dashed var(--mid);outline-offset:0}
-#src.worked{font:15px/1.8 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--mid)}
-#src.worked .tk{color:var(--mid);border-radius:2px}
-#src.worked .tk.lk{background:rgba(255,255,255,.16);color:var(--hi)}
-body.m-learn #stats{display:none}
-#lstats[hidden]{display:none}
-#r-learn p{margin:6px 0;line-height:1.6}
-#src.asm{font:16px/1.9 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--dim)}
-#src.asm .done{color:var(--hi);transition:color .2s}
-#src.asm .given{color:var(--mid)}
-#src.asm .box{display:inline-block;width:1.4em;height:1em;vertical-align:-.12em;margin:0 2px;border:1px dashed var(--dim);border-radius:2px}
-#src.asm .box.cur{border:1px solid var(--hi);background:rgba(255,255,255,.08)}
-#ln-opts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
-#ln-opts[hidden]{display:none}
-#ln-opts button{display:flex;align-items:center;gap:8px;min-height:2.4em;padding:4px 12px;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;cursor:pointer}
-#ln-opts button.sel{border-color:var(--mid)}
-#ln-opts button.no{color:var(--dim);text-decoration:line-through;border-color:var(--line)}
-#ln-opts button .katex-display{margin:0}
-#ln-exp .err{color:var(--err)}
-#r-learn code{color:var(--ink)}
-body:not(.m-learn) #copybox{display:none}
-#src .gh{color:var(--dim)}
-#src .gh.hid{color:transparent;box-shadow:inset 0 -1px var(--mid)}
-#src .pend{color:var(--mid);text-decoration:underline dotted var(--mid)}
-#src .sel{background:rgba(255,255,255,.18)}
-#src .caret{position:relative;display:inline-block;width:0}
-#src .caret::before{content:"";position:absolute;left:-1px;top:-.95em;height:1.15em;width:2px;background:var(--hi);animation:bl 1s steps(1) infinite}
-#src.idle .caret::before{background:var(--dim);animation:none}
 #inp{resize:none;overflow:hidden}
 .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .ctl .sp{flex:1}
@@ -139,10 +83,6 @@ body:not(.m-learn) #copybox{display:none}
 .cite .t:hover{text-decoration:underline}
 .cite .k{color:var(--dim)}
 .how{color:var(--mid);font-size:13px;max-width:80ch}.how summary{cursor:pointer;color:var(--mid);min-height:32px}.how ul{padding-left:20px;margin:6px 0}.how li{margin:3px 0}
-.learn{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mid);min-height:3em}
-.learn code{font:inherit;color:var(--hi)}
-.learn .k{color:var(--dim)}
-.stage.ln [data-h]{cursor:pointer}
 .stage [data-h].lk{background:rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(255,255,255,.28);border-radius:2px}
 .lb{font-size:13px;color:var(--mid);display:flex;flex-direction:column;gap:2px;margin-top:10px}
 .lb .k{color:var(--dim)}
@@ -252,6 +192,90 @@ table.rooms button{min-height:32px;padding:4px 10px}
 .confirm .card{max-width:520px;border-color:var(--dim)}
 .confirm .k{color:var(--dim);font-size:12px;margin-top:8px}
 @media(max-width:700px){table.rooms thead{display:none}table.rooms td{display:inline-block;border:0;padding:2px 6px}table.rooms tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}}
+/* learn mode: the lesson screen (lessonui.js) */
+#lesson{display:flex;flex-direction:column;gap:16px}
+body:not(.view-lesson) #lesson{display:none}
+body.view-lesson .stats,body.view-lesson .bar,body.view-lesson .stage,body.view-lesson #copybox,body.view-lesson #blindbox,body.view-lesson main>.ctl,body.view-lesson main>.cite,body.view-lesson main>.how,body.view-lesson #w-len,body.view-lesson #w-n,body.view-lesson .opp,body.view-lesson .ct{display:none!important}
+body.view-lesson main{justify-content:flex-start}
+.ls-head{display:flex;align-items:flex-end;gap:8px 14px;flex-wrap:wrap}
+.ls-head .sp{flex:1}
+.ls-tt{display:flex;flex-direction:column;gap:2px}
+.ls-tt h2{margin:0;font-size:20px;color:var(--hi);font-weight:600;letter-spacing:-.2px}
+.ls-head .k{color:var(--dim);font-size:12px}
+#ls-num{text-transform:uppercase;letter-spacing:.12em;font-size:11px}
+.ls-prog{display:flex;gap:4px}
+.ls-prog i{flex:1;height:3px;background:var(--line);border-radius:2px;transition:background-color .3s,box-shadow .3s}
+.ls-prog i.d{background:var(--ink)}.ls-prog i.sk{background:var(--faint)}.ls-prog i.on{box-shadow:0 0 0 1px var(--dim)}
+.ls-anchor{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:26px 18px 14px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.ls-eq{font-size:clamp(26px,4.4vw,44px);max-width:100%;overflow-x:auto;overflow-y:hidden;padding:14px 16px}
+.ls-eq .katex{color:var(--mid);transition:color .25s}
+.ls-eq [data-h]{transition:color .25s,background-color .2s,box-shadow .2s;border-radius:3px}
+.ls-eq .ok,.ls-eq.done .katex{color:var(--hi)}
+.ls-eq{position:relative}
+.ls-eq .hl{position:absolute;pointer-events:none;border-radius:4px;transition:left .2s,top .2s,width .2s,height .2s,opacity .2s}
+.ls-eq .hl.sel{box-shadow:0 0 0 1px rgba(255,255,255,.4);background:rgba(255,255,255,.05)}
+.ls-eq .hl.role{background:rgba(255,255,255,.16)}
+.ls-eq .role{color:var(--hi)}
+.ls-eq .katex-display,.lk-target .katex-display,.lt-exout .katex-display,#lk-pv .katex-display,.lk-badout .katex-display,.lk-opts .katex-display{margin:0}
+.ls-pills{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.pill{min-height:34px;padding:4px 13px;font-size:13px;border-radius:17px;color:var(--mid);transition:color .2s,border-color .2s}
+.pill.sel{border-color:var(--hi);color:var(--hi)}
+.pill.st-done{color:var(--ink)}.pill.st-known{border-style:dashed}
+.pill .k{font-size:11px;color:var(--dim);margin-left:3px}
+.ls-pills .sep{width:1px;align-self:stretch;background:var(--line);margin:0 6px}
+.ls-cite{font-size:12px;color:var(--dim);text-align:center;line-height:1.6}
+.ls-cite .t{color:var(--mid)}
+.ls-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);border:1px solid var(--line);border-radius:8px;transition:box-shadow .3s}
+.ls-panel.solo{grid-template-columns:minmax(0,1fr)}.ls-panel.solo .ls-teach{display:none}
+.ls-panel.in>div{animation:lsin .22s ease-out}
+@keyframes lsin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.ls-panel.ok{box-shadow:0 0 0 1px var(--mid)}
+.ls-teach{padding:18px 20px;border-right:1px solid var(--line);font-size:14px;color:var(--mid);display:flex;flex-direction:column;gap:9px}
+.ls-teach p{margin:0;line-height:1.6}
+.ls-teach code,.ls-task code{font:inherit;color:var(--hi);background:rgba(255,255,255,.05);padding:0 4px;border-radius:3px}
+.lt-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}.lt-h h3{margin:0;font-size:16px;color:var(--hi);font-weight:600}
+.lt-syn code{font-size:15px}.lt-syn i{font-style:normal;color:var(--dim)}
+.lt-map{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.lt-role{min-height:30px;padding:2px 10px;font-size:12px}
+.lt-role.on{color:var(--hi);border-color:var(--mid);background:rgba(255,255,255,.08)}
+.lt-ex{border-top:1px dashed var(--line);padding-top:10px;margin-top:2px;display:flex;flex-direction:column;gap:6px}
+.lt-exsrc{font-size:16px;display:flex;flex-wrap:wrap;align-items:center}
+.lt-exsrc code{background:none!important;padding:0!important;color:var(--mid)!important}
+.lt-exsrc input{font:inherit;font-size:15px;background:var(--bg);color:var(--hi);border:1px solid var(--line);border-bottom-color:var(--mid);border-radius:3px;padding:3px 5px;margin:0 1px;min-height:32px}
+.lt-exsrc input:focus{outline:none;border-color:var(--hi)}
+.lt-exout{font-size:28px;color:var(--ink);min-height:1.8em;text-align:center}
+.lt-exout [data-s]{transition:background-color .15s;border-radius:2px}
+.lt-exout .role{background:rgba(255,255,255,.2)}
+.lt-exout.bad .katex{opacity:.35}
+.ls-task{padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.lk-kind{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.lk-say{margin:0;color:var(--ink)}.lk-say b{color:var(--hi);font-weight:600}
+.lk-target{font-size:30px;color:var(--hi);text-align:center;padding:4px 0;overflow-x:auto}
+.lk-target.big{font-size:clamp(22px,3vw,32px)}
+.lk-src{font-size:18px;display:flex;align-items:center;flex-wrap:wrap;justify-content:center}
+.lk-src code{background:none!important;color:var(--mid)!important;padding:0!important}
+.lk-gap{font:inherit;font-size:18px;background:var(--bg);color:var(--hi);border:1px dashed var(--mid);border-radius:3px;padding:3px 6px;margin:0 2px;min-height:36px}
+.lk-gap:focus{outline:none;border-style:solid;border-color:var(--hi)}
+.lk-bad{display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px}.lk-badout{font-size:22px;color:var(--err)}
+#lk-in{width:100%;font:inherit;font-size:18px;background:var(--bg);color:var(--hi);border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:48px;resize:none;outline:none;overflow:hidden}
+#lk-in:focus{border-color:var(--dim)}
+.lk-prev{display:flex;gap:12px;align-items:center;min-height:36px;font-size:12px;color:var(--dim);overflow-x:auto}#lk-pv{font-size:20px;color:var(--ink)}#lk-pv .k{font-size:12px}
+.ls-teach code{white-space:nowrap}
+.lk-fb{min-height:1.4em;font-size:14px}.lk-fb .good{color:var(--hi)}.lk-fb .bad{color:var(--err)}
+.lk-hint{font-size:13px;color:var(--mid)}
+.lk-hint:empty{display:none}
+.lk-act{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.lk-act .sp{flex:1}
+.lk-opts{display:flex;flex-wrap:wrap;gap:8px}
+.lk-opts button{display:flex;align-items:center;gap:8px;font-size:18px;color:var(--ink);padding:4px 14px}
+.lk-opts button.no{opacity:.4;text-decoration:line-through}.lk-opts button.yes{border-color:var(--hi);color:var(--hi)}
+.ls-sum{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mid)}.ls-sum b{color:var(--hi);font-weight:600;display:inline-block;min-width:14em}
+.ls-keys{font-size:11px;color:var(--dim)}
+.ls-map{border:1px solid var(--dim);border-radius:8px;background:var(--panel);padding:14px 18px;font-size:13px;color:var(--mid)}
+.ls-map ol{margin:8px 0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.ls-map li button{min-height:34px;padding:4px 12px;font-size:13px}
+.lm-h{display:flex;align-items:center;gap:10px}.lm-h .sp{flex:1}
+@media(max-width:820px){.ls-panel{grid-template-columns:minmax(0,1fr)}.ls-teach{border-right:0;border-bottom:1px solid var(--line)}.ls-sum b{min-width:0;display:block}}
+@media (prefers-reduced-motion: reduce){.ls-eq .hl{transition:none}.ls-panel.in>div{animation:none}.ls-eq [data-h],.ls-eq .katex,.ls-prog i,.pill{transition:none}}
 </style>
 </head>
 <body>
@@ -277,13 +301,6 @@ table.rooms button{min-height:32px;padding:4px 10px}
   <div>streak<b id="s-str">0</b></div>
   <div id="st-life" hidden>mistakes<b id="s-life">0/3</b></div>
   <div><span id="l-best">best round</span><b id="s-best">–</b></div>
- </div>
- <div class="stats" id="lstats" hidden>
-  <div>skills mastered<b id="ls-mast">0</b></div>
-  <div>in progress<b id="ls-prog">0</b></div>
-  <div>reviews due<b id="ls-due">0</b></div>
-  <div>unseen, first try<b id="ls-unseen">–</b></div>
-  <div>recall after a delay<b id="ls-delay">–</b></div>
  </div>
  <div class="bar"><i id="prog"></i></div>
  <div class="opp" id="opp" hidden></div>
@@ -338,6 +355,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
     <div class="lb" id="mp-last"></div></div>
    <div class="msg" id="mp-msg" aria-live="polite"></div>
   </div>
+  <section id="lesson" hidden aria-label="lesson"></section>
   <div class="stage" id="stage">
    <span class="tag" id="tag">loading</span><span class="num" id="num"></span>
    <div id="eq" tabindex="-1"><span class="load" id="loadmsg">loading equation bank…</span></div>
@@ -345,12 +363,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
    <div class="sbar" id="eqbar" hidden aria-hidden="true"><span>scroll</span><span class="tr2"><i id="eqthumb"></i></span><span>wide equation</span></div>
   </div>
 
-  <div id="copybox">
-   <div id="src" class="idle" hidden></div>
-   <div class="learn" id="learn" hidden aria-live="polite"><span id="ln-exp"></span><div id="ln-opts" role="group" aria-label="choices" hidden></div><span class="k" id="ln-mast"></span></div>
-  </div>
   <div class="blind" id="blindbox">
-   <div id="lmir" aria-hidden="true" hidden></div>
    <textarea id="inp" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="type the LaTeX for this equation"></textarea>
    <div class="prev"><span>preview</span><span id="pv"></span></div>
    <div id="hintline"></div>
@@ -375,7 +388,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
    <li>A hint shows part of the source and lowers that equation's credit. The exact cost shows before you reveal anything.</li>
    <li>Skipping costs points and ends your streak. Solving in a row without hints builds a small streak bonus.</li>
    <li>Compete is timed and ranked: no pasting. Survival gives each equation its own time limit that tightens as you go. Three mistakes are allowed and the fourth ends the run; skips and timeouts are mistakes, and hints are off.</li>
-   <li>Learn is untimed and unscored. It teaches each expression piece by piece with short exercises (recognise, complete, repair, build, combine), then moves each skill to typing from memory, then to unseen expressions, and brings skills back for review after a delay. Keys: 1–3 choose, ↵ checks, tab hints, esc shows the piece, alt+↵ types the whole expression.</li>
+   <li>Learn is untimed and unscored, on its own screen: lessons that take an expression apart construction by construction (explanation, an example you can edit, short exercises), then ask for the whole expression from memory and an unfamiliar one from a paper, and bring constructions back for review after a delay.</li>
    <li>Scores are computed in your browser, so they are not verified.</li>
   </ul></details>
  </main>
@@ -398,7 +411,6 @@ table.rooms button{min-height:32px;padding:4px 10px}
   <div class="stats" id="r-stats" style="margin:18px 0">
    <div>points<b id="r-pts">0</b></div><div>performance<b id="r-rat">0</b></div><div>wpm<b id="r-wpm">0</b></div><div>acc<b id="r-acc">0</b></div><div>solved<b id="r-sol">0</b></div><div id="rw-hint">hints<b id="r-hint">0</b></div><div id="rw-skip">skipped<b id="r-skip">0</b></div>
   </div>
-  <div id="r-learn" hidden></div>
   <div class="rmp" id="r-mp"></div>
   <div class="lb" id="r-lb" hidden></div>
   <details class="how" id="r-an"><summary>analysis</summary><div id="r-an-body"></div></details>
@@ -446,7 +458,8 @@ table.rooms button{min-height:32px;padding:4px 10px}
 <script src="struct.js"></script>
 <script src="review.js"></script>
 <script src="tutor.js"></script>
-<script src="micro.js"></script>
+<script src="lesson.js"></script>
+<script src="lessonui.js"></script>
 <script src="contest.js"></script>
 <script src="plrate.js"></script>
 <script src="editor.js"></script>
