@@ -103,6 +103,14 @@ body:not(.m-learn) #lmir{display:none}
 #eq.ink [data-h].ok,#eq.ink .bok{color:var(--hi)}
 #eq.ink.done .katex{color:var(--hi)}
 @media (prefers-reduced-motion: reduce){#lmir span,#eq.ink .katex,#eq.ink [data-h]{transition:none}}
+#lmir .gap{display:inline-block;width:0;height:1.05em;vertical-align:-.15em;outline:1px dashed var(--mid);outline-offset:0}
+#src.worked{font:15px/1.8 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--mid)}
+#src.worked .tk{color:var(--mid);border-radius:2px}
+#src.worked .tk.lk{background:rgba(255,255,255,.16);color:var(--hi)}
+body.m-learn #stats{display:none}
+#lstats[hidden]{display:none}
+#r-learn p{margin:6px 0;line-height:1.6}
+#r-learn code{color:var(--ink)}
 body:not(.m-learn) #copybox{display:none}
 #src .gh{color:var(--dim)}
 #src .gh.hid{color:transparent;box-shadow:inset 0 -1px var(--mid)}
@@ -258,6 +266,13 @@ table.rooms button{min-height:32px;padding:4px 10px}
   <div id="st-life" hidden>mistakes<b id="s-life">0/3</b></div>
   <div><span id="l-best">best round</span><b id="s-best">–</b></div>
  </div>
+ <div class="stats" id="lstats" hidden>
+  <div>skills mastered<b id="ls-mast">0</b></div>
+  <div>in progress<b id="ls-prog">0</b></div>
+  <div>reviews due<b id="ls-due">0</b></div>
+  <div>unseen, first try<b id="ls-unseen">–</b></div>
+  <div>recall after a delay<b id="ls-delay">–</b></div>
+ </div>
  <div class="bar"><i id="prog"></i></div>
  <div class="opp" id="opp" hidden></div>
  <div class="ct" id="ct" hidden role="group" aria-label="contest problems"></div>
@@ -348,7 +363,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
    <li>A hint shows part of the source and lowers that equation's credit. The exact cost shows before you reveal anything.</li>
    <li>Skipping costs points and ends your streak. Solving in a row without hints builds a small streak bonus.</li>
    <li>Compete is timed and ranked: no pasting. Survival gives each equation its own time limit that tightens as you go. Three mistakes are allowed and the fourth ends the run; skips and timeouts are mistakes, and hints are off.</li>
-   <li>Copy is a speed test on the visible source. Learn links each piece of the source to the math and hides commands once you know them.</li>
+   <li>Learn is untimed and unscored. It moves each skill from worked examples to filling gaps, then typing from memory, then unseen expressions, and brings skills back for review after a delay. Press ↵ to check an answer; hints come one step at a time, only when you ask.</li>
    <li>Scores are computed in your browser, so they are not verified.</li>
   </ul></details>
  </main>
@@ -368,9 +383,10 @@ table.rooms button{min-height:32px;padding:4px 10px}
   <h2 id="r-title">round complete</h2>
   <div class="msg" id="r-sub"></div>
   <div class="msg" id="r-tcr" hidden></div>
-  <div class="stats" style="margin:18px 0">
+  <div class="stats" id="r-stats" style="margin:18px 0">
    <div>points<b id="r-pts">0</b></div><div>performance<b id="r-rat">0</b></div><div>wpm<b id="r-wpm">0</b></div><div>acc<b id="r-acc">0</b></div><div>solved<b id="r-sol">0</b></div><div id="rw-hint">hints<b id="r-hint">0</b></div><div id="rw-skip">skipped<b id="r-skip">0</b></div>
   </div>
+  <div id="r-learn" hidden></div>
   <div class="rmp" id="r-mp"></div>
   <div class="lb" id="r-lb" hidden></div>
   <details class="how" id="r-an"><summary>analysis</summary><div id="r-an-body"></div></details>
@@ -417,6 +433,7 @@ table.rooms button{min-height:32px;padding:4px 10px}
 <script src="align.js"></script>
 <script src="struct.js"></script>
 <script src="review.js"></script>
+<script src="tutor.js"></script>
 <script src="contest.js"></script>
 <script src="plrate.js"></script>
 <script src="editor.js"></script>

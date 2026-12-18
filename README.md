@@ -47,7 +47,7 @@ Before release, every equation in the bank was rendered with both KaTeX and Math
 
 After a round, the expression history shows the LaTeX source of every expression and opens by itself when the round had mistakes. Click a piece of the source (or press Enter on it) to see what that piece draws in a small popover. Press the up arrow, or click the same piece again, to widen to the structure around it, and the down arrow to narrow back. The left and right arrows move between pieces, and Escape or a click elsewhere closes it (`review.js`).
 
-Learn mode draws the target and lets you build its LaTeX in any order, with any spelling that draws the same. As you type, every finished part of the target turns bright, and a hint line names the structure at the cursor and its parts that are still empty, missing or different. A command you have not learned yet is spelled out; one you have learned is not, and the hint button shows it. Typing aids are optional: Tab after a command fills in its empty argument groups, Tab and Shift+Tab move between argument slots, `{` closes itself, and Alt with the up or down arrow widens or narrows the selection to the structure around the cursor. The answer is still accepted only by the answer checker above. Mastery is kept for each command and for each command family (fractions, roots, scripts, big operators, delimiters, accents, fonts and so on), and the next learn expression is picked to favour what is due for review or still weak.
+Learn mode (below) uses the same drawing and typing aids.
 
 Both use one structure model (`struct.js`) on top of the game's own tolerant parser (`tex.js`), which keeps exact source positions even for unfinished input. Libraries considered:
 - unified-latex 1.8.4 (59 KB gzipped) loses positions on unfinished input, such as `x_{i` or `\frac` without arguments.
@@ -56,6 +56,58 @@ Both use one structure model (`struct.js`) on top of the game's own tolerant par
 - KaTeX already draws every fragment, and MathJax stays in the answer checker only.
 
 Tests: `tools/struct/struct_unit.js` (Node) and `tools/struct/t26_review_learn.js` (headless Chrome against a local server).
+
+## Learn mode
+
+The aim of learn mode is that you can typeset unfamiliar research expressions on your own afterwards, not that you finish the expression in front of you. It is untimed and unscored. Instead of points, speed and streaks it shows skills mastered, skills in progress, reviews due, how often you get unseen exercises right first time, and how often you recall a skill a day or more later.
+
+**Skills.** Every expression is split into skills at three levels (`tutor.js`):
+- commands, such as `\frac` or `\mathbb` (spellings that draw the same count as one: `\le` is `\leq`);
+- command families, such as fractions, big operators or fonts;
+- constructions, such as limits on a big operator, a subscript and superscript together, scripts of several symbols, a fraction inside a fraction, a root with an index, `\left … \right`, matrices and cases.
+
+**Stages.** The tutor picks one skill to focus on and a stage for it, then cuts a new exercise from the bank around that skill. The same fragment is never shown twice.
+1. *Worked example.* The source is shown under the drawing, and pointing at a piece of either lights up the other. You retype it with live feedback.
+2. *Fill the gaps.* The answer box holds the source with the practised structure cut out, last one first (backward fading). You fill the gaps from the drawing. For scripts, only the scripts are cut out.
+3. *From memory.* Only the drawing is shown. Nothing says what is right until you press Enter to check. The first check is the attempt that counts; after it the drawing shows what is right, so you can finish.
+4. *Unseen expression.* A whole research expression that uses the skill together with skills you already know.
+5. *Review.* A skill whose spaced review is due comes back on an expression you have not seen.
+
+Hints come only when you ask, one step per press: the structures still needed, then the commands, then the empty template of the part at the cursor (for example `\frac{}{}`), then that part's source. Any skill a hint touched counts as assisted for that exercise. "Show answer" ends the exercise, and what was missing counts as a failure.
+
+**What counts as evidence.** Each finished exercise gives each of its skills one kind of evidence, as a success or a failure: copying (worked examples, and the given parts of a gap exercise), assisted completion (a gap, or a hint), recall, transfer (an unseen whole expression), or delayed retention (recall a day or more after the skill was last practised). Copying is never taken as evidence that you know a skill. A skill counts as *mastered* only after it is solid in exercises and you have also typed it right on an unseen whole expression. It counts as *retained* once you have also recalled it after a delay. Finishing tutorials raises neither.
+
+**Choosing the next exercise.** Due reviews come first. Otherwise practice interleaves a working set of three skills (never the same skill twice in a row, and not the same family when another is available), least recently practised first. A skill leaves the set when it is mastered, and the most common skill in the bank that you have not mastered yet takes its place.
+
+### Learner model: what was checked before adopting FSRS and knowledge tracing
+
+**Bayesian Knowledge Tracing (BKT)** estimates the chance that a skill is known from right and wrong answers, using four parameters: prior, learn, guess and slip ([pyBKT](https://arxiv.org/abs/2105.00385)).
+- *Fitting.* Its parameters are usually fitted to many learners' data. There is no learner data here, so the game uses fixed parameters per kind of evidence. They respect the standard identifiability constraints: every parameter is strictly between 0 and 1, and 1 − slip ≥ guess ([Beck and Chang 2007; see also arXiv:2401.09456](https://arxiv.org/abs/2401.09456)).
+- *Single skill per observation.* BKT assumes each observation belongs to one skill. The structure matcher gives each skill its own right-or-wrong result within one answer, which fits that assumption.
+- *Forgetting.* BKT assumes no forgetting. So before new evidence, knowledge is discounted by the skill's predicted recall from its memory model.
+
+**FSRS** is the open-source spaced-repetition scheduler behind Anki's modern scheduling ([repository](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler), [algorithm](https://expertium.github.io/Algorithm.html)). It models each memory's stability, difficulty and retrievability.
+- *What is used.* The FSRS-5 long-term formulas with their default weights. They match the reference implementation, py-fsrs 4.1.2, to 1e-9 on 400 random reviews (`tools/tutor/tutor_unit.js`).
+- *Mismatch with this game.* The default weights were fitted on flashcard reviews with explicit grades. Here, recall happens inside composite expressions, and grades are inferred: a failure is 1, a hint or gap is 2, and unassisted success is 3.
+- *What is left out.* Same-day reviews are not modelled, and memory starts only at the first unassisted success.
+
+**Validation by simulation (synthetic learners, not people).** `tools/tutor/sim.js` runs 24 synthetic learners for 14 days of 20 exercises a day, on real bank expressions. Its stated assumptions:
+- forgetting is exponential, not FSRS's power curve;
+- retrieval teaches more than copying (the testing effect);
+- only successful delayed retrieval strengthens memory.
+
+Results (`tools/tutor/sim_result.json`):
+- *BKT calibration.* The Brier score for predicting the first-check result was 0.160, against 0.231 for a constant prediction. The expected calibration error was 0.073 (0.080 without the forgetting discount, which is why the discount was kept).
+- *FSRS calibration.* With default weights, FSRS was over-confident against this synthetic forgetting: predicted recall near 0.97 met actual recall of 0.74. The schedule still brings skills back. Its weights should be fitted with the FSRS optimizer once there are real review logs; until then, take review timing as approximate.
+- *Mastery precision.* Every skill the model called mastered was known by the synthetic learner.
+- *Delayed post-test.* A week after the last session, the staged tutor reached 0.39 unassisted recall on the 40 most common skills. Retyping guided expressions (the old next-token guidance) reached 0.10.
+- *Sensitivity.* Without the testing-effect assumption, the tutor reached 0.33 against 0.10 (`sim_result_no_testing_effect.json`). That gap still rests on the spacing and retrieval assumptions above.
+
+These numbers check that the model and policy behave as designed under stated assumptions. They are not evidence that people learn better. That needs real players, scored on unseen exercises and delayed recall, which the game records in this browser: the results screen keeps them apart from tutorial completion.
+
+Teaching sources: worked-example effect and fading ([Renkl and Atkinson; expertise reversal](https://faculty.engineering.asu.edu/mre/wp-content/uploads/sites/31/2020/02/Exp_Rev_LI06.pdf), [overview](https://en.wikipedia.org/wiki/Worked-example_effect)), retrieval practice, spacing, interleaving, mastery learning and model tracing in intelligent tutoring systems.
+
+Tests: `tools/tutor/tutor_unit.js` (Node, 39 checks), `tools/tutor/sim.js` (synthetic simulation) and `tools/tutor/t27_tutor.js` (headless Chrome, 29 checks).
 
 ## Fields and topics
 

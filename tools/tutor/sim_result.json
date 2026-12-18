@@ -1,0 +1,109 @@
+{
+ "note": "SYNTHETIC learners with the stated assumptions; not evidence about real players",
+ "learners": 24,
+ "days": 14,
+ "perDay": 20,
+ "assumptions": {
+  "learn": {
+   "copy": 0.03,
+   "assisted": 0.08,
+   "retrieve": 0.15
+  },
+  "guess": 0.1,
+  "slip": 0.08,
+  "S0": 1.5,
+  "grow": 2.2
+ },
+ "bkt": {
+  "n": 10920,
+  "brier": 0.1601,
+  "brierConstant": 0.2313,
+  "ece": 0.073,
+  "rows": [
+   [
+    0.26,
+    0.19,
+    1355
+   ],
+   [
+    0.34,
+    0.33,
+    387
+   ],
+   [
+    0.46,
+    0.21,
+    1007
+   ],
+   [
+    0.55,
+    0.39,
+    1227
+   ],
+   [
+    0.66,
+    0.73,
+    724
+   ],
+   [
+    0.75,
+    0.84,
+    549
+   ],
+   [
+    0.89,
+    0.86,
+    5671
+   ]
+  ]
+ },
+ "fsrs": {
+  "n": 2430,
+  "brier": 0.2823,
+  "ece": 0.27,
+  "rows": [
+   [
+    0.33,
+    0.5,
+    2
+   ],
+   [
+    0.44,
+    0,
+    2
+   ],
+   [
+    0.55,
+    0.4,
+    15
+   ],
+   [
+    0.66,
+    0.25,
+    51
+   ],
+   [
+    0.75,
+    0.45,
+    97
+   ],
+   [
+    0.86,
+    0.45,
+    511
+   ],
+   [
+    0.97,
+    0.74,
+    1752
+   ]
+  ]
+ },
+ "postTest7d": {
+  "tutor": 0.389,
+  "transcription": 0.103
+ },
+ "masteredPerLearner": 12.1,
+ "masteredTrulyKnown": 1,
+ "secs": 22
+}

@@ -1,4 +1,5 @@
-// Browser checks for the interactive answer review (review-1) and structure-aware learn mode (learn-2, mast-3, pick-1).
+// Browser checks for the interactive answer review (review-1) and the structure-aware editing of learn mode
+// (learn-3 worked-example stage and its editing aids; the staged tutor itself is checked in tools/tutor/t27_tutor.js).
 // Serve the repo root (python3 -m http.server 8766) and run: node tools/struct/t26_review_learn.js [url]
 // Real headless Chrome on the real page; no mocks (the standalone build needs none for solo modes).
 const puppeteer = require(process.env.PUPPETEER || '/home/user/work/node_modules/puppeteer-core');
@@ -85,7 +86,7 @@ const NESTED = [
 
   // ------------------------------------------------------------ learn
   await p.click('#g-mode button[data-v=learn]'); await W(1800);
-  ok('learn: starts with a visible answer box over its structure layer', await ev(() => { const i = document.getElementById('inp'), m = document.getElementById('lmir'); return __ltx.G.state === 'ACTIVE' && !m.hidden && i.offsetWidth > 300 && getComputedStyle(i).opacity === '1' && document.getElementById('src').hidden }));
+  ok('learn: a new learner starts with a worked example: source shown, answer box over its structure layer', await ev(() => { const i = document.getElementById('inp'), m = document.getElementById('lmir'); return __ltx.G.state === 'ACTIVE' && !m.hidden && i.offsetWidth > 300 && getComputedStyle(i).opacity === '1' && !document.getElementById('src').hidden && /^worked example/.test(document.getElementById('tag').textContent) }), await ev(() => document.getElementById('tag').textContent));
   const T0 = '\\frac{a}{b+1}=\\sqrt[3]{x_i^2+y}';
   const st = () => ev(() => { const i = document.getElementById('inp'); return {v: i.value, a: i.selectionStart, b: i.selectionEnd, exp: document.getElementById('ln-exp').textContent, ok: [...document.querySelectorAll('#eq [data-h].ok')].map(x => x.textContent.replace(/\u200b/g, '')), lk: [...document.querySelectorAll('#eq .lk')].map(x => x.textContent.replace(/\u200b/g, '')).join('|'), mir: document.getElementById('lmir').textContent} });
   const fresh = async t => { await ev(t => __ltx.fresh(t), t); await p.focus('#inp'); await W(100) };
@@ -114,8 +115,8 @@ const NESTED = [
   ok('learn: the hint at the caret names the structure there and its missing part (the superscript)', /^scripts: superscript is (missing|empty)/.test(x.exp), x.exp);
   await p.keyboard.type('2+y'); await W(150);
   ok('learn: finishing the expression solves it (checked by the equivalence engine)', await ev(() => __ltx.round.list.at(-1)?.kind === 'solved' && __ltx.round.list.at(-1)?.e === '\\frac{a}{b+1}=\\sqrt[3]{x_i^2+y}'), await ev(() => JSON.stringify(__ltx.round.list.at(-1)?.kind)));
-  const m1 = await ev(() => ({f: __ltx.store.mast2.frac, s: __ltx.store.mast2.sqrt, F: __ltx.store.famM?.fractions, R: __ltx.store.famM?.roots, S: __ltx.store.famM?.scripts}));
-  ok('mastery: command records (\\frac, \\sqrt) and family records (fractions, roots, scripts) both get evidence', m1.f?.g === 1 && m1.s?.g === 1 && m1.F?.g === 1 && m1.R?.g === 1 && !!m1.S, JSON.stringify(m1));
+  const m1 = await ev(() => { const k = __ltx.store.tutor.sk; return ['c:frac', 'c:sqrt', 'f:fractions', 'f:roots', 'f:scripts', 'k:fraction', 'k:root-index', 'k:subsup'].map(id => k[id] ? [k[id].ev.copy, k[id].L] : null) });
+  ok('learner model: a worked example gives copy evidence at command, family and construction level, and copying alone does not raise P(known) past the learning rate', m1.every(r => r && r[0] >= 1 && r[1] < .2), JSON.stringify(m1));
   await W(400);
   // any order, pieces first, frame later
   await fresh(T0); await p.keyboard.type('b+1'); await W(60); x = await st();
@@ -136,36 +137,27 @@ const NESTED = [
   await fresh('\\dfrac{a}{b}\\le c'); await p.keyboard.type('\\frac{a}{b}\\leq c'); await W(200);
   ok('learn: \\frac and \\leq accepted for \\dfrac and \\le', await ev(() => __ltx.round.list.at(-1)?.kind === 'solved' && __ltx.round.list.at(-1)?.e === '\\dfrac{a}{b}\\le c'));
   await W(400);
-  // hint button: two presses reveal the source of the missing part at the caret
+  // hint ladder: structures, then commands, then the template at the caret, then that part's source
   await fresh(T0); await p.keyboard.type('\\frac{a}{b+1}=\\sqrt[3]{}'); await p.keyboard.press('ArrowLeft'); await W(80);
-  const h0 = await ev(() => __ltx.round.hints);
-  await ev(() => document.getElementById('b-hint').click()); await W(80);
-  const armed = await ev(() => document.getElementById('msg').textContent);
-  await ev(() => document.getElementById('b-hint').click()); await W(120);
-  const hl = await ev(() => ({line: document.getElementById('hintline').textContent, hints: __ltx.round.hints}));
-  ok('learn: the hint button first states its cost, then reveals the source of the missing part at the caret', /next hint reveals the source of this part/.test(armed) && hl.line.includes('x_i^2+y') && hl.hints === h0 + 1, armed + ' | ' + hl.line);
+  const h0 = await ev(() => __ltx.round.hints), rung = [];
+  for (let k = 0; k < 4; k++){ await ev(() => document.getElementById('b-hint').click()); await W(80); rung.push(await ev(() => document.getElementById('ln-exp').textContent)) }
+  const hl = await ev(() => ({line: document.getElementById('hintline').textContent, hints: __ltx.round.hints, touched: [...__ltx.LS.touched]}));
+  ok('learn: hints climb a ladder one press at a time: structures → commands → template → source of the part at the caret', /^structures still needed/.test(rung[0]) && /^commands still needed/.test(rung[1]) && /\\sqrt\[\]\{\}/.test(rung[2]) && /^source of this part/.test(rung[3]) && hl.line.includes('x_i^2+y') && hl.hints === h0 + 4, rung.join(' | ') + ' | ' + hl.line);
+  ok('learn: skills a hint touched are marked assisted for this exercise', hl.touched.includes('k:subsup') && hl.touched.includes('c:sqrt'), hl.touched.join(' '));
   // clicking the drawing pins a piece
   const pin = await ev(() => { const el = [...document.querySelectorAll('#eq [data-h]')].find(x => x.textContent.replace(/\u200b/g, '') === 'b+1a'); if (!el) return null; el.click(); return document.getElementById('ln-exp').textContent });
   ok('learn: clicking a piece of the drawing pins it in the hint line', pin !== null && /fraction|complete/.test(pin), pin);
   await ev(() => { const el = [...document.querySelectorAll('#eq [data-h]')].find(x => x.textContent.replace(/\u200b/g, '') === 'b+1a'); el.click() });
   ok('learn: clicking it again unpins', await ev(() => __ltx.LN.pin === null));
-  // recall: a learned command is not spelled out
-  await ev(() => { __ltx.store.mast2.frac = {st: 1, g: 2, a: 0, i: 0, ex: [], days: []} });
-  const fi0 = await ev(() => __ltx.store.famM.fractions?.i || 0);
-  await fresh(T0); x = await st();
-  ok('recall: once \\frac is familiar the hint names the fraction but does not spell the command', /next fraction/.test(x.exp) && !x.exp.includes('\\frac'), x.exp);
-  await p.keyboard.type(T0); await W(200);
-  const mf = await ev(() => ({c: __ltx.store.mast2.frac, f: __ltx.store.famM.fractions}));
-  ok('mastery: recalling a hidden command without help is independent evidence for the command and its family', mf.c.i === 1 && mf.f.i === fi0 + 1, JSON.stringify({mf, fi0}));
+  // recall stage: no source, no live feedback, no hint line until asked; the answer still solves
+  await fresh(T0); await ev(t => __ltx.fresh(t, {stage: 'recall', focus: 'c:frac', whole: false}), T0); await p.focus('#inp'); await W(80);
+  await p.keyboard.type('\\frac{a}{b+1}='); await W(80); x = await st();
+  ok('recall: the source is hidden, nothing is inked and the hint line spells nothing', await ev(() => document.getElementById('src').hidden && !document.getElementById('eq').classList.contains('ink')) && x.ok.length === 0 && !/\\/.test(x.exp), x.exp);
+  const L0 = await ev(() => __ltx.store.tutor.sk['c:frac'].L);
+  await p.keyboard.type('\\sqrt[3]{x_i^2+y}'); await W(250);
+  const mf = await ev(() => ({k: __ltx.round.list.at(-1)?.kind, r: __ltx.store.tutor.sk['c:frac']}));
+  ok('learner model: recalling \\frac without help is recall evidence and raises P(known)', mf.k === 'solved' && mf.r.ev.recall >= 1 && mf.r.L > L0, JSON.stringify({L0, k: mf.k, ev: mf.r.ev, L: mf.r.L}));
   await W(400);
-  // personalised picks
-  const pk = await ev(() => {
-    const now = Date.now(); __ltx.store.mast2.binom = {st: 2, g: 3, a: 3, i: 1, ex: ['x'], days: ['d'], due: now - 1};
-    const c = [{e: 'x+y=z', p: ['p']}, {e: '\\binom{n}{k}=\\binom{n}{n-k}', p: ['q']}, {e: 'a\\cdot b', p: ['r']}];
-    let n = 0; for (let k = 0; k < 20; k++) if (__ltx.learnPick(c.map(o => ({...o}))).e.includes('binom')) n++;
-    return {n, s1: __ltx.learnScore('\\binom{n}{k}'), s2: __ltx.learnScore('x+y')};
-  });
-  ok('personalised picks: an expression using a due, weak command is preferred (20 of 20 picks)', pk.n === 20 && pk.s1 > pk.s2, JSON.stringify(pk));
   // incomplete syntax in the box
   await fresh('\\left(\\frac{a}{b}\\right)^{2}'); await p.keyboard.type('\\left(\\frac{a}'); await ev(() => { const i = document.getElementById('inp'); i.value += '}}{'; i.dispatchEvent(new InputEvent('input', {inputType: 'insertText', bubbles: true})) }); await W(80);
   const inc = await ev(() => ({bad: document.querySelectorAll('#lmir .bad').length, open: document.querySelectorAll('#lmir .open').length, state: __ltx.G.state, exp: document.getElementById('ln-exp').textContent}));
