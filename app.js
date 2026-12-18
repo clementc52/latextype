@@ -1775,7 +1775,8 @@ function enterMode(){
   if (cfg.mode === 'multi'){ G.dispatch('browse'); cur = null; round = null; $('tag').textContent = 'multiplayer'; $('num').textContent = '';
     // the server-run multiplayer (mpui.js) is the default; a peer room this tab is already in keeps its own screens
     if (MP.room){ setView('lobby'); G.dispatch('join'); return }
-    if (window.MPUI && !MP.legacy){ setView('mpx'); MPUI.open(); return }
+    // a copy of the game without a game server (no backend configured) has peer rooms only
+    if (window.MPUI && !MP.legacy && Account.configured()){ setView('mpx'); MPUI.open(); return }
     setView('browser'); return }
   if (competitiveSolo()){ G.dispatch('configure'); showConfig(); return }
   if (cfg.mode === 'learn') return openLesson();

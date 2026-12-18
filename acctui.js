@@ -122,6 +122,9 @@
       <tr><th>tournaments</th><td>${rec.tournaments ? `${rec.tournaments} played · ${rec.podiums} in the top three` : '<span class="k">none yet</span>'}</td></tr></tbody></table>`;
     const ach = achievements(me, L);
     if (ach.length) h += `<h3>achievements</h3><ul class="av-ach">${ach.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`;
+    const D = me.mp || {}, DN = {speed: 'Speed', endurance: 'Endurance', arena: 'Arena'};
+    h += `<h3>multiplayer disciplines</h3>${Object.keys(D).length ? `<table class="lm-tab"><thead><tr><th>discipline</th><th>rating</th><th>conservative</th><th>ranked matches</th><th>peak</th></tr></thead><tbody>${['speed', 'endurance', 'arena'].filter(k => D[k]).map(k => `<tr><td>${DN[k]}</td><td>${pm(D[k].mu, D[k].sigma)}</td><td>${D[k].cons}</td><td>${D[k].n}${D[k].sigma > 110 || D[k].n < 5 ? ' <span class="k">provisional</span>' : ''}</td><td>${D[k].peak ?? ''}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="k">${Object.keys(D).length ? '' : 'No ranked Speed, Endurance or Arena match yet. '}Each discipline has its own rating from ranked places (one update from the whole ranking). The TCR above is separate: Speed and Endurance feed it through the time taken on each expression; Arena does not.</p>`;
     if (L) h += `<h3>learning</h3><p class="k">${esc(L.text)} Learning progress is separate from the TCR and never changes it.</p>`;
     h += `<details class="how"><summary>how the TCR works</summary><p class="k">The game server times each expression you are given and compares that time with how long the expression should take, given its length, structure and rarity of notation. Faster than expected for your current rating moves the rating up; slower, a miss or running out of time moves it down. Easy expressions solved quickly prove little; hard ones solved quickly prove a lot. Playing more does not raise it by itself: it only makes it more certain. The ± is twice the rating deviation, so the true value is very likely inside it. Ranks use the conservative rating (TCR minus that margin), so they need both skill and evidence. Model version tcr-3, ranks version ranks-2; every rating can be recomputed from the stored attempts.</p></details>`;
     return h + localHTML();
@@ -170,11 +173,14 @@
   // ---------------------------------------------------------------- leaderboards
   function boardHTML(){
     const S = [['global', 'global'], ['country', 'country'], ['university', 'university'], ['friends', 'friends'], ['nearby', 'near my rating']];
-    let h = `<div class="lk-act av-scope">${S.map(([k, t]) => `<button data-lb="${k}" class="${U.lb === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    const DS = [['overall', 'overall TCR'], ['speed', 'Speed'], ['endurance', 'Endurance'], ['arena', 'Arena']], dsc = U.lbd || 'overall';
+    let h = `<div class="lk-act av-scope">${DS.map(([k, t]) => `<button data-lbd="${k}" class="${dsc === k ? 'on' : ''}">${t}</button>`).join('')}</div><div class="lk-act av-scope">${S.map(([k, t]) => `<button data-lb="${k}" class="${U.lb === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     const d = U.lbData;
     if (!d) return h + '<p class="k">loading…</p>';
     if (d.error) return h + `<p class="k">${esc(d.error)}</p>`;
     if ((U.lb === 'country' || U.lb === 'university') && !d.value) return h + `<p class="k">${U.lb === 'country' ? 'Set your country in profile and privacy to see this board.' : 'Verify a university email address in profile and privacy to see this board.'}</p>`;
+    if (d.disc) return h + (d.rows.length ? `<table class="lm-tab av-lb"><thead><tr><th>#</th><th>player</th><th>rating</th><th>conservative</th><th>matches</th></tr></thead><tbody>${d.rows.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.pos}</td><td>${esc(r.username)}${r.country ? ' <span class="k">' + esc(r.country) + '</span>' : ''}</td><td>${pm(r.rating, r.rd)}${r.established ? '' : ' <span class="k">provisional</span>'}</td><td>${r.cons}</td><td>${r.n}</td></tr>`).join('')}</tbody></table>` : '<p class="k">Nobody is on this board yet.</p>')
+      + `<p class="k">${d.me ? 'your place: ' + d.me.pos + ' of ' + d.total : 'you are not on this board'} · ordered by conservative rating (rating − 2 × uncertainty)${U.lb === 'global' || U.lb === 'country' || U.lb === 'university' ? ' · established players only (5 ranked matches, uncertainty ≤ 110)' : ''}.</p>`;
     h += d.rows.length ? `<table class="lm-tab av-lb"><thead><tr><th>#</th><th>player</th><th>rank</th><th>TCR</th><th>events</th></tr></thead><tbody>${d.rows.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.pos}</td><td>${esc(r.username)}${r.country ? ' <span class="k">' + esc(r.country) + '</span>' : ''}</td><td>${r.status === 'established' ? rankSym(r.rank || 'finite') : '<span class="k">provisional</span>'}</td><td>${pm(r.tcr, r.rd)}</td><td>${r.n}</td></tr>`).join('')}</tbody></table>`
       : '<p class="k">Nobody is on this board yet.</p>';
     h += `<p class="k">${d.value ? esc(d.value) + ' · ' : ''}${d.me ? 'your place: ' + d.me.pos + ' of ' + d.total : 'you are not on this board'}${U.lb !== 'nearby' && U.lb !== 'friends' ? ` · established ratings only (${d.provisional} provisional players not listed) · players inactive for 60 days are hidden` : ''}. Only usernames and, if they choose, country and verified university are shown.</p>`;
@@ -190,7 +196,7 @@
   }
   async function loadTab(){
     const k = U.pt;
-    if (k === 'board'){ U.lbData = null; paint(); const r = await A().call('leaderboard', {scope: U.lb}); U.lbData = r.status === 200 ? r.body : {error: 'Leaderboards cannot be loaded right now.'} }
+    if (k === 'board'){ U.lbData = null; paint(); const r = await A().call('leaderboard', {scope: U.lb, ...(U.lbd && U.lbd !== 'overall' ? {disc: U.lbd} : {})}); U.lbData = r.status === 200 ? r.body : {error: 'Leaderboards cannot be loaded right now.'} }
     else if (k === 'friends' || k === 'play'){
       const [f, t, m] = await Promise.all([A().call('friends'), k === 'play' ? A().call('tournaments') : null, k === 'play' ? A().call('matches') : null]);
       U.fr = f.status === 200 ? f.body.friends : []; if (t) U.tn = t.status === 200 ? t.body.tournaments : []; if (m) U.mm = m.status === 200 ? m.body.matches : [];
@@ -227,6 +233,7 @@
     if (b.dataset.set){ const on = b.checked; const r = await A().settings(b.dataset.set === 'sync' ? {sync: on} : {public: on}); U.msg = r.status === 200 ? 'Saved.' : 'Could not save the setting right now.'; return paint() }
     if (b.dataset.pt){ U.pt = b.dataset.pt; U.msg = ''; paint(); b.focus && $('acctv').querySelector(`[data-pt="${U.pt}"]`)?.focus(); return loadTab() }
     if (b.dataset.lb){ U.lb = b.dataset.lb; return loadTab() }
+    if (b.dataset.lbd){ U.lbd = b.dataset.lbd; return loadTab() }
     if (b.dataset.duel){ const r = await U.ctx.queue(b.dataset.duel); return queued(r) }
     if (b.dataset.tour){ U.back = null; return U.ctx.match(b.dataset.tour) }
     if (b.dataset.fadd){ await A().call('friend_add', {name: b.dataset.fadd}); return loadTab() }

@@ -19,7 +19,7 @@ const GATE = 'A verified account is required. This mode contributes to your TeX 
   const errs = [];
   async function page(w = 1280){
     const ctx = await b.createBrowserContext(), p = await ctx.newPage();
-    await p.setViewport({width: w, height: 1000}); p.on('pageerror', e => errs.push(e.message));
+    await p.setViewport({width: w, height: 1000}); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await p.setRequestInterception(true);
     p.on('request', async rq => {
       if (!rq.url().startsWith(SB)) return rq.continue();
@@ -193,6 +193,12 @@ const GATE = 'A verified account is required. This mode contributes to your TeX 
   t = await txt(p5);
   ok('two players matched: a ranked room with a ready check, no host, no settings', /ranked · standard settings · official TCR/.test(t) && /Ready check/.test(t), t.slice(0, 200));
 
+  await p1.click('#acct-b'); await W(700); await ev(p1, () => document.querySelector('#acctv [data-pt=board]').click()); await W(1200);
+  await p1.click('#acctv button[data-lbd=speed]'); await W(1200);
+  const lb = await ev(p1, () => document.getElementById('acctv').innerText);
+  ok('leaderboards: overall TCR plus separate Speed, Endurance and Arena boards', /overall TCR/.test(lb) && /Endurance/.test(lb) && /conservative/.test(lb), lb.slice(0, 200));
+  await ev(p1, () => document.querySelector('#acctv [data-pt=rating]').click()); await W(1200);
+  ok('profile lists the multiplayer disciplines separately from the TCR', /multiplayer disciplines/.test(await ev(p1, () => document.getElementById('acctv').innerText)));
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`t32_multiplayer (local emulation): ${R.filter(Boolean).length}/${R.length} pass`);
   await b.close(); process.exit(R.every(Boolean) ? 0 : 1);

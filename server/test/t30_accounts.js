@@ -13,7 +13,8 @@ const W = ms => new Promise(r => setTimeout(r, ms)); const R = [];
 const ok = (n, c, i = '') => { R.push(!!c); console.log(c ? 'PASS' : 'FAIL', n, i ? '· ' + String(i).slice(0, 300) : '') };
 const URL = process.argv[2] || 'http://localhost:8766/', SHOTS = process.env.SHOTS || '';
 const SB = 'https://emulated-project.supabase.co';
-const GATE_TEXT = 'This mode contributes to your TeX Competitive Rating (TCR). To maintain fair competition and keep your rating history, please register or sign in with a verified email address.';
+// gate wording changed by the owner on 2026-12-18 (multiplayer redesign); the previous wording is in git history (ported)
+const GATE_TEXT = 'A verified account is required. This mode contributes to your TeX Competitive Rating. Please register or sign in with a verified email address to participate in official competition.';
 (async () => {
   const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server']});
   const p = await b.newPage(); await p.setViewport({width: 1280, height: 1000}); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -31,7 +32,7 @@ const GATE_TEXT = 'This mode contributes to your TeX Competitive Rating (TCR). T
   await mode('survival'); await sfmt('rated');
   let g = await gate();
   ok('A: rated survival without an account: the game area is replaced by the gate', g.shown && !(await vis('#stage')) && !(await vis('#blindbox')) && !(await vis('#b-start')));
-  ok('A: the gate says "A verified account is required" with the owner\'s wording', g.h === 'A verified account is required' && g.p === GATE_TEXT, g.p);
+  ok('A: the gate says "A verified account is required" with the owner\'s wording (ported: new wording)', g.h === 'A verified account is required' && g.p === GATE_TEXT, g.p);
   ok('A: three choices: Create free account, Sign in, Continue unrated', JSON.stringify(g.btns.map(x => x[0])) === '["Create free account","Sign in","Continue unrated"]');
   ok('A: with no backend, registration is unavailable and says so (fail closed, not a dead end)', g.btns[0][1] && g.btns[1][1] && !g.btns[2][1] && /not switched on/.test(g.note), g.note);
   ok('A: no rated attempt was created behind the gate', await ev(() => !JSON.parse(localStorage.getItem('ltx-rated') || '{"attempts":[]}').attempts.length));
