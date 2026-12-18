@@ -9,6 +9,7 @@ const puppeteer = require(process.env.PUPPETEER || '/home/user/work/node_modules
 const W = ms => new Promise(r => setTimeout(r, ms)); const R = [];
 const ok = (n, c, i = '') => { R.push(!!c); console.log(c ? 'PASS' : 'FAIL', n, i ? '· ' + String(i).slice(0, 300) : '') };
 const URL = process.argv[2] || 'http://localhost:8766/';
+const Lcount = require('../../curriculum.js').LESSONS.length;
 const SHOTS = process.env.SHOTS || '';
 (async () => {
   const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server']});
@@ -42,13 +43,14 @@ const SHOTS = process.env.SHOTS || '';
     return {lesson: vis('lesson'), stage: vis('stage'), stats: vis('stats'), lstats: vis('lstats'), ctl: getComputedStyle(document.querySelector('main>.ctl')).display, cite: vis('cite'), len: vis('w-len'), n: vis('w-n'), field: vis('w-field'), inp: vis('inp'), opts: [...document.querySelectorAll('[data-ask]')].map(b => b.textContent)} });
   ok('learn opens its own lesson screen: no practice stage, answer box, score, mastery row, hint/skip/restart controls, difficulty or length', v.lesson && !v.stage && !v.stats && !v.lstats && v.ctl === 'none' && !v.cite && !v.len && !v.n && !v.inp, JSON.stringify(v));
   ok('the field picker stays (lessons prefer expressions from the chosen field)', v.field);
-  ok('the only question before teaching: new to LaTeX or know some (keys 1, 2)', v.opts.length === 2 && /^1/.test(v.opts[0]) && /^2/.test(v.opts[1]), v.opts);
+  // lesson-ui-2: a third, optional choice: the placement test (key 3)
+  ok('the only question before teaching: new to LaTeX, know some, or a short placement test (keys 1, 2, 3)', v.opts.length === 3 && /^1/.test(v.opts[0]) && /^2/.test(v.opts[1]) && /^3.*place/.test(v.opts[2]), v.opts);
   await shot('01_ask');
   await p.keyboard.press('1'); await W(600);
   let s = await T();
   const hd = await ev(() => ({num: document.getElementById('ls-num').textContent, name: document.getElementById('ls-name').textContent, skills: document.getElementById('ls-skills').textContent, count: document.getElementById('ls-count').textContent, segs: document.querySelectorAll('#ls-prog i').length,
     pills: [...document.querySelectorAll('#ls-pills .pill')].map(b => b.textContent.trim()), anchor: LessonUI.R.anchor.src, eq: !!document.querySelector('#ls-eq .katex'), cite: document.getElementById('ls-cite').textContent}));
-  ok('lesson header: number, title, the constructions it targets, progress', hd.num === 'lesson 1' && hd.name === 'Fractions, roots and powers' && hd.skills === 'fractions · square roots · superscripts' && hd.count === '0/3 constructions' && hd.segs === 5, JSON.stringify(hd));
+  ok('lesson header: number, title, the constructions it targets, progress', hd.num === 'foundation · lesson 1' && hd.name === 'Fractions, roots and powers' && hd.skills === 'fractions · square roots · superscripts' && hd.count === '0/3 constructions' && hd.segs === 5, JSON.stringify(hd));
   ok('the anchor is the design example \\frac{\\sqrt{x}}{1+x^2}, drawn large, with one button per construction plus the whole and an unfamiliar expression', hd.anchor === '\\frac{\\sqrt{x}}{1+x^2}' && hd.eq && hd.pills.join('|') === 'Fractions|Square roots|Superscripts|whole expression|unfamiliar expression', hd.pills.join('|'));
   ok('the first construction taught is the fraction (outermost first), and its first task is a different fraction', s.sel === 0 && s.t.type === 'build' && s.t.guided && /\\frac/.test(s.t.target) && s.t.target !== hd.anchor, JSON.stringify(s.t));
   // highlighting: the fraction's box encloses every glyph of the drawing; the superscript's box only x^2
@@ -240,8 +242,10 @@ const SHOTS = process.env.SHOTS || '';
 
   await fresh(); await p.click('#g-mode button[data-v=learn]'); await p.waitForSelector('[data-ask]'); await p.keyboard.press('1'); await W(400);
   await p.click('#ls-mapb'); await W(200);
-  const mp = await ev(() => ({items: [...document.querySelectorAll('#ls-map li')].map(l => l.innerText), dis: [...document.querySelectorAll('#ls-map li button')].map(b => b.disabled)}));
-  ok('the lesson list (the prerequisite graph): every lesson with its constructions\' status; locked lessons name what they need', mp.items.length === 6 && mp.items.some(t => /Sums.*needs subscripts/.test(t)) && mp.dis[0] === false && mp.dis[3] === true, mp.items.join(' / '));
+  // lesson-ui-2: the curriculum path: six stages, every lesson (41) and the six research lessons; lessons whose
+  // prerequisites are not met are marked and name what comes first, but can still be opened (no forced order)
+  const mp = await ev(() => ({items: [...document.querySelectorAll('#ls-map li')].map(l => l.innerText), lk: [...document.querySelectorAll('#ls-map li button[data-lesson]')].map(b => b.classList.contains('lk')), dis: [...document.querySelectorAll('#ls-map li button[data-lesson]')].map(b => b.disabled), stages: document.querySelectorAll('#ls-map .lm-st').length, res: [...document.querySelectorAll('#ls-map [data-research]')].map(b => b.disabled)}));
+  ok('the curriculum path (the prerequisite graph): six stages, every lesson with its units\' status; lessons not ready name what comes first and stay open', mp.stages === 6 && mp.lk.length === Lcount && mp.items.some(t => /Sums[\s\S]*first: subscripts/.test(t)) && mp.lk[0] === false && mp.lk.some(Boolean) && mp.dis.every(d => !d) && mp.res.length === 6 && mp.res.every(Boolean), mp.items.slice(0, 8).join(' / '));
   await shot('09_lessons');
   await p.keyboard.press('Escape'); await W(150);
   ok('esc closes the lesson list', await ev(() => document.getElementById('ls-map').hidden));

@@ -164,7 +164,9 @@
       if (meta.ctx){ r.ctx = [...new Set([...(r.ctx || []), meta.ctx])].slice(-8) }
       out.push({id: it.id, ev, ok: it.ok, L0: +L0.toFixed(3), L: +r.L.toFixed(3), due: r.fs ? r.fs.due : null});
     }
-    M.log = [...(M.log || []), {at: now, stage: meta.stage, focus: meta.focus, unseen: true, solved: !!meta.solved, firstTry: !!meta.firstTry, hints: meta.hints || 0, items: out.map(o => [o.id, o.ev, o.ok ? 1 : 0])}].slice(-600);
+    // log (lesson-2 adds what the evaluation needs: task type, time taken, size of the target)
+    M.log = [...(M.log || []), {at: now, stage: meta.stage, focus: meta.focus, unseen: true, solved: !!meta.solved, firstTry: !!meta.firstTry, hints: meta.hints || 0, items: out.map(o => [o.id, o.ev, o.ok ? 1 : 0]),
+      ...(meta.ctx ? {type: meta.ctx} : {}), ...(meta.ms ? {ms: Math.round(meta.ms)} : {}), ...(meta.size ? {size: meta.size} : {}), ...(meta.chars ? {chars: meta.chars} : {})}].slice(-1500);
     return out;
   }
   // evaluation measures, kept apart: completion of tutorials is not evidence of learning

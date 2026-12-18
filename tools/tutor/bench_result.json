@@ -1,0 +1,220 @@
+{
+ "version": "bench-1",
+ "simulated": true,
+ "learners": 400,
+ "days": 30,
+ "seed": 7,
+ "rows": 133040,
+ "train": 78980,
+ "test": 54060,
+ "truthAUC": 0.8107,
+ "models": {
+  "constant (training mean)": {
+   "all": {
+    "n": 54060,
+    "auc": 0.5,
+    "logloss": 0.69,
+    "brier": 0.2484,
+    "ece": 0.0022
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.5,
+    "logloss": 0.6879,
+    "brier": 0.2474,
+    "ece": 0.016
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.5,
+    "logloss": 0.7109,
+    "brier": 0.2588,
+    "ece": 0.1364
+   }
+  },
+  "skill difficulty only": {
+   "all": {
+    "n": 54060,
+    "auc": 0.601,
+    "logloss": 0.6732,
+    "brier": 0.2401,
+    "ece": 0.0045
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.5982,
+    "logloss": 0.6721,
+    "brier": 0.2396,
+    "ece": 0.0147
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.5608,
+    "logloss": 0.7045,
+    "brier": 0.2555,
+    "ece": 0.1292
+   }
+  },
+  "running accuracy (learner × skill)": {
+   "all": {
+    "n": 54060,
+    "auc": 0.6088,
+    "logloss": 0.6951,
+    "brier": 0.2491,
+    "ece": 0.076
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.6225,
+    "logloss": 0.6933,
+    "brier": 0.2481,
+    "ece": 0.0933
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.6182,
+    "logloss": 0.6761,
+    "brier": 0.2405,
+    "ece": 0.1001
+   }
+  },
+  "PFA (logistic: skill + successes + failures)": {
+   "all": {
+    "n": 54060,
+    "auc": 0.6829,
+    "logloss": 0.6455,
+    "brier": 0.227,
+    "ece": 0.0622
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.6728,
+    "logloss": 0.6491,
+    "brier": 0.2287,
+    "ece": 0.0646
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.6219,
+    "logloss": 0.6815,
+    "brier": 0.2441,
+    "ece": 0.1156
+   }
+  },
+  "PFA + time since last attempt": {
+   "all": {
+    "n": 54060,
+    "auc": 0.7637,
+    "logloss": 0.6022,
+    "brier": 0.2044,
+    "ece": 0.0837
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.7639,
+    "logloss": 0.6036,
+    "brier": 0.2049,
+    "ece": 0.0892
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.6293,
+    "logloss": 0.6919,
+    "brier": 0.2406,
+    "ece": 0.0998
+   }
+  },
+  "HLR (half-life regression, Settles & Meeder 2016)": {
+   "all": {
+    "n": 54060,
+    "auc": 0.7211,
+    "logloss": 1.153,
+    "brier": 0.2875,
+    "ece": 0.2474
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.72,
+    "logloss": 1.1748,
+    "brier": 0.2884,
+    "ece": 0.2465
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.6344,
+    "logloss": 0.9334,
+    "brier": 0.2691,
+    "ece": 0.1855
+   }
+  },
+  "BKT, fitted (no forgetting)": {
+   "all": {
+    "n": 54060,
+    "auc": 0.6815,
+    "logloss": 0.6501,
+    "brier": 0.2286,
+    "ece": 0.048
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.6723,
+    "logloss": 0.6531,
+    "brier": 0.2301,
+    "ece": 0.0532
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.6527,
+    "logloss": 0.7367,
+    "brier": 0.2663,
+    "ece": 0.1839
+   }
+  },
+  "FSRS-5 default weights (memory only)": {
+   "all": {
+    "n": 54060,
+    "auc": 0.702,
+    "logloss": 1.3417,
+    "brier": 0.3115,
+    "ece": 0.2831
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.6956,
+    "logloss": 1.3807,
+    "brier": 0.3174,
+    "ece": 0.2974
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.6226,
+    "logloss": 1.161,
+    "brier": 0.3876,
+    "ece": 0.3763
+   }
+  },
+  "tutor.js as shipped (BKT fixed params + FSRS-5 discount)": {
+   "all": {
+    "n": 54060,
+    "auc": 0.6661,
+    "logloss": 0.6644,
+    "brier": 0.2353,
+    "ece": 0.0835
+   },
+   "seen before": {
+    "n": 51405,
+    "auc": 0.6592,
+    "logloss": 0.6677,
+    "brier": 0.2368,
+    "ece": 0.0856
+   },
+   "after a day or more": {
+    "n": 18499,
+    "auc": 0.6473,
+    "logloss": 0.7134,
+    "brier": 0.255,
+    "ece": 0.1678
+   }
+  }
+ }
+}

@@ -1,0 +1,27 @@
+# Supabase project settings that this repository relies on (apply them in the dashboard or with `supabase config push`).
+project_id = "latextype"
+
+[auth]
+site_url = "https://clementc52.github.io/latextype/"
+additional_redirect_urls = ["https://clementc52.github.io/latextype/"]
+jwt_expiry = 3600                      # access tokens last 1 hour; the page refreshes them
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true            # an account exists only once its email is verified
+otp_length = 6
+otp_expiry = 600                       # a code is valid for 10 minutes
+max_frequency = "60s"                  # one code per address per minute
+secure_password_change = true
+
+[auth.rate_limit]
+email_sent = 30                        # per hour, whole project (needs custom SMTP above 2/h)
+token_verifications = 30               # per 5 minutes per IP
+sign_in_sign_ups = 30
+
+[functions.game]
+verify_jwt = false                     # `status` is public; every other operation checks the session itself (handlers.js)

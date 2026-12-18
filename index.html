@@ -274,14 +274,51 @@ body.view-lesson main{justify-content:flex-start}
 .ls-map ol{margin:8px 0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:6px}
 .ls-map li button{min-height:34px;padding:4px 12px;font-size:13px}
 .lm-h{display:flex;align-items:center;gap:10px}.lm-h .sp{flex:1}
+#lesson.mapmode .ls-prog,#lesson.mapmode .ls-anchor,#lesson.mapmode .ls-panel,#lesson.mapmode .ls-keys{display:none}
+.lm-tabs{display:flex;gap:2px}.lm-tabs button{min-height:34px;padding:4px 14px;font-size:13px;border:0;border-bottom:2px solid transparent;border-radius:0}
+.lm-tabs button.on{color:var(--hi);background:none;border-bottom-color:var(--hi);font-weight:600}
+.lm-body{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.lm-stage{margin:0;color:var(--mid);font-size:14px}.lm-stage b{color:var(--hi)}
+.lm-do{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lm-do button{min-height:34px;padding:4px 12px;font-size:13px}
+.lm-st h3{margin:6px 0 2px;font-size:14px;color:var(--hi);font-weight:600}.lm-st>p{margin:0 0 4px}
+.lm-st li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.lm-st li button.lk{color:var(--dim);border-style:dashed}
+.rf-top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+#rf-q{flex:1 1 280px;font:inherit;font-size:14px;background:var(--bg);color:var(--hi);border:1px solid var(--line);border-radius:4px;padding:9px 12px;min-height:40px}
+#rf-q:focus{border-color:var(--dim);outline:none}
+.rf-list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.rf-row{display:grid;grid-template-columns:3.2em minmax(9em,auto) 1fr auto;gap:12px;align-items:center;padding:6px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
+.rf-row:hover,.rf-row:focus{background:rgba(255,255,255,.04);outline:none}.rf-row:focus-visible{outline:1px solid var(--hi);outline-offset:-1px}
+.rf-row code{color:var(--hi)}.rf-d{text-align:center;color:var(--hi);font-size:15px;overflow:hidden}.rf-w{color:var(--mid)}
+.rf-det{padding:10px 12px 14px 4em;border-bottom:1px solid var(--line);font-size:13px;color:var(--mid);display:flex;flex-direction:column;gap:8px}
+.rf-det p{margin:0}.rf-try{font:inherit;font-size:14px;background:var(--bg);color:var(--hi);border:1px solid var(--line);border-radius:4px;padding:6px 10px;max-width:100%}
+.rf-out{color:var(--hi);font-size:20px;min-height:1.6em}.rf-det button{align-self:flex-start;min-height:34px;padding:4px 12px;font-size:13px}
+.lm-tab{border-collapse:collapse;font-size:13px;width:100%}.lm-tab th,.lm-tab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;font-weight:400;color:var(--mid)}
+.lm-tab td{color:var(--ink)}.lm-lad td{text-align:center;color:var(--hi)}.lm-lad thead th{font-size:11px;color:var(--dim);vertical-align:bottom}
+@media(max-width:820px){.rf-row{grid-template-columns:2.6em 1fr;}.rf-row .rf-w,.rf-row>.k{grid-column:2}.rf-det{padding-left:12px}.lm-lad{display:block;overflow-x:auto}}
 @media(max-width:820px){.ls-panel{grid-template-columns:minmax(0,1fr)}.ls-teach{border-right:0;border-bottom:1px solid var(--line)}.ls-sum b{min-width:0;display:block}}
 @media (prefers-reduced-motion: reduce){.ls-eq .hl{transition:none}.ls-panel.in>div{animation:none}.ls-eq [data-h],.ls-eq .katex,.ls-prog i,.pill{transition:none}}
+
+/* accounts (acct-ui-1) */
+.acct{margin-left:auto;font-size:13px}.acct .linkbtn{min-height:36px;padding:6px 8px}.acct .k{color:var(--dim)}
+body:not(.view-gate) #gate,body:not(.view-account) #acctv{display:none!important}
+body.view-gate .stats,body.view-gate .bar,body.view-gate .stage,body.view-gate #copybox,body.view-gate #blindbox,body.view-gate main>.ctl,body.view-gate main>.cite,body.view-gate .opp,body.view-gate .ct,
+body.view-account .stats,body.view-account .bar,body.view-account .stage,body.view-account #copybox,body.view-account #blindbox,body.view-account main>.ctl,body.view-account main>.cite,body.view-account main>.how,body.view-account .opp,body.view-account .ct,body.view-account .mp{display:none!important}
+.gate,.acctv{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:26px 28px;max-width:760px}
+.gate h2,.acctv h2{margin:0 0 12px;color:var(--hi);font-size:19px}.acctv h3{margin:22px 0 8px;font-size:14px;color:var(--mid);font-weight:600}
+.gate p{max-width:62ch}.av-h{display:flex;align-items:center;gap:12px}.av-h .sp{flex:1}
+.av-f{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}.av-f label{width:100%;color:var(--dim);font-size:13px}
+.av-f input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:44px;flex:1 1 260px}
+.av-f input:focus-visible{outline:1px solid var(--hi);outline-offset:1px}
+.av-c{display:flex;gap:10px;align-items:center;margin:6px 0;color:var(--mid);font-size:14px}.av-c input{width:18px;height:18px;accent-color:#e2e3e6}
+.av-sp{color:var(--mid);display:block;margin:6px 0 10px;max-width:100%;height:auto}.av-ach{margin:0;padding-left:18px;color:var(--mid)}
+@media(max-width:820px){.gate,.acctv{padding:18px 16px}.acct{margin-left:0}}
 </style>
 </head>
 <body>
 <div class="wrap">
  <header>
   <h1 class="logo">\LaTeX\text{type}<span>_</span></h1>
+  <div class="acct"><button id="acct-b" class="linkbtn" aria-haspopup="true">sign in / register</button></div>
   <nav class="opts" aria-label="settings">
    <div class="seg" id="w-mode"><span class="lbl" id="l-mode">mode</span><div class="btns" id="g-mode" role="group" aria-labelledby="l-mode"><button data-v="practice" class="on">practice</button><button data-v="compete">compete</button><button data-v="survival">survival</button><button data-v="multi">multiplayer</button><button data-v="learn">learn</button></div></div>
    <div class="seg" id="w-len"><span class="lbl" id="l-len">difficulty</span><div class="btns" id="g-len" role="group" aria-labelledby="l-len"><button data-v="adaptive">adaptive</button><button data-v="any" class="on">mixed</button><button data-v="easy">easy</button><button data-v="medium">medium</button><button data-v="hard">hard</button><button data-v="brutal">brutal</button></div></div>
@@ -356,6 +393,8 @@ body.view-lesson main{justify-content:flex-start}
    <div class="msg" id="mp-msg" aria-live="polite"></div>
   </div>
   <section id="lesson" hidden aria-label="lesson"></section>
+  <section id="gate" class="gate" hidden aria-labelledby="gate-title"></section>
+  <section id="acctv" class="acctv" hidden aria-labelledby="av-title"></section>
   <div class="stage" id="stage">
    <span class="tag" id="tag">loading</span><span class="num" id="num"></span>
    <div id="eq" tabindex="-1"><span class="load" id="loadmsg">loading equation bank…</span></div>
@@ -427,7 +466,7 @@ body.view-lesson main{justify-content:flex-start}
   <div class="msg" id="pf-sub"></div>
   <div class="lb" id="pf-body"></div>
   <details class="how" id="pf-priv"><summary>privacy</summary><ul>
-   <li>No account, email or password is needed. You are known here only by a random id from the app you are using and the username you choose.</li>
+   <li>Learning, practice and casual play need no account. Modes that change your TeX Competitive Rating need a free account with a verified email address. The address is held by the sign-in service (Supabase Auth), used only to send sign-in codes, and never shown to other players; delete the account from its page at any time.</li>
    <li>Stored in this browser: your settings, bests, round history, skill level, mastery and reports. Nothing leaves the browser unless listed below.</li>
    <li>Stored with this game, readable by everyone who can open it: your username, best survival run, and unofficial ranked rating with its match record. Answers you report or feedback you send are readable only by the game's owner.</li>
    <li>Multiplayer rooms share your username, progress and scores with the other players in the room while you are in it. Room codes are not secret from people you give them to.</li>
@@ -458,11 +497,15 @@ body.view-lesson main{justify-content:flex-start}
 <script src="struct.js"></script>
 <script src="review.js"></script>
 <script src="tutor.js"></script>
+<script src="curriculum.js"></script>
 <script src="lesson.js"></script>
 <script src="lessonui.js"></script>
 <script src="contest.js"></script>
 <script src="plrate.js"></script>
 <script src="editor.js"></script>
+<script src="config.js"></script>
+<script src="account.js"></script>
+<script src="acctui.js"></script>
 <script>window.LTX_STANDALONE = 1</script>
 <script src="vendor/mqtt.min.js"></script>
 <script src="relay.js"></script>

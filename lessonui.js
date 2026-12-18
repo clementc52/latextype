@@ -29,16 +29,17 @@
     const sec = $('lesson');
     sec.innerHTML = `
 <div class="ls-head"><div class="ls-tt"><span class="k" id="ls-num"></span><h2 id="ls-name"></h2><span class="k" id="ls-skills"></span></div>
- <span class="sp"></span><span class="k" id="ls-count"></span><button class="linkbtn" id="ls-mapb" aria-expanded="false" aria-controls="ls-map">lessons</button></div>
+ <span class="sp"></span><span class="k" id="ls-count"></span><button class="linkbtn" id="ls-mapb" aria-expanded="false" aria-controls="ls-map">curriculum<kbd>alt c</kbd></button></div>
 <div class="ls-prog" id="ls-prog" aria-hidden="true"></div>
 <div class="ls-anchor"><div class="ls-eq" id="ls-eq"></div><div class="ls-pills" id="ls-pills" role="group" aria-label="constructions in this expression"></div><div class="ls-cite" id="ls-cite"></div></div>
 <div class="ls-panel" id="ls-panel"><div class="ls-teach" id="ls-teach"></div><div class="ls-task" id="ls-task"></div></div>
 <div class="ls-keys k" id="ls-keys">↵ check · alt+h hint · alt+e explanation · alt+k I know this · alt+m more practice · alt+s skip · alt+← → constructions · alt+w whole expression</div>
-<div class="ls-map" id="ls-map" role="dialog" aria-label="lessons" hidden></div>`;
+<div class="ls-map" id="ls-map" role="region" aria-label="curriculum" hidden></div>`;
     $('ls-mapb').onclick = () => toggleMap();
     sec.addEventListener('click', onClick);
     sec.addEventListener('input', onInput);
     sec.addEventListener('focusin', onFocus);
+    sec.addEventListener('keydown', e => { if (e.target.id === 'rf-q' && e.key === 'ArrowDown'){ const f = $('ls-map').querySelector('.rf-row'); if (f){ e.preventDefault(); f.focus() } } });
     // a pasted answer is copying: it can finish a task but is never evidence of knowing how to write it
     sec.addEventListener('paste', e => { if (e.target.id === 'lk-in'){ const t = curTask() || (U.R && U.R.sel === 'apply' ? U.R.apply : null); if (t) t.pasted = true } });
     sec.addEventListener('focusout', e => { if (e.target.matches('.lt-ex input')) roleLight(null) });
@@ -58,7 +59,7 @@
     }
     if (U.R && U.R.phase !== 'end') return paint();      // coming back to learn mode resumes the lesson
     if (!U.M.asked && !Object.keys(U.M.sk).length) return ask();
-    start(L().nextLesson(U.M, now()));
+    start(L().nextLesson(U.M, now(), {scored: true}));
   }
   function close(){ clearTimeout(U.demoT); clearTimeout(U.advT); if ($('lesson')) $('lesson').hidden = true }
   // first visit: the only question asked before teaching starts
@@ -67,25 +68,33 @@
     head(l.title, l.units, 1); $('ls-prog').innerHTML = ''; $('ls-pills').innerHTML = ''; $('ls-cite').textContent = '';
     $('ls-eq').innerHTML = kx(l.anchor) || ''; $('ls-teach').innerHTML = '';
     $('ls-task').innerHTML = `<div class="lk-kind">before we start</div><p>Have you written LaTeX before?</p>
-      <div class="lk-opts" role="group" aria-label="experience"><button data-ask="new">1 · I am new to it</button><button data-ask="some">2 · I know some</button></div>
-      <p class="k">New: each construction is explained and practised. Some: you first show what you know, and only what you do not know is taught.</p>`;
+      <div class="lk-opts" role="group" aria-label="experience"><button data-ask="new">1 · I am new to it</button><button data-ask="some">2 · I know some</button><button data-ask="place">3 · place me (short test)</button></div>
+      <p class="k">New: each construction is explained and practised. Some: you first show what you know, and only what you do not know is taught. Place me: a few expressions from memory, starting at the second of six stages, so the course starts where you are. Nothing is required: you can open any lesson from the curriculum.</p>`;
     $('ls-panel').classList.add('solo');
     $('ls-task').querySelector('button').focus();
   }
-  function answerAsk(v){ U.M.asked = true; U.M.familiar = v === 'some'; U.ctx.save(); start(L().nextLesson(U.M, now())) }
+  function answerAsk(v){ U.M.asked = true; U.M.familiar = v === 'some' || v === 'place'; U.ctx.save(); if (v === 'place') return placement(); start(L().nextLesson(U.M, now(), {scored: true})) }
 
   // ---------------------------------------------------------------- a lesson run
   /* pick: {kind: lesson | review | practice, lesson, units}. The anchor: lesson 1's own example the first time; after
    * that a research expression for the lesson not seen before, preferably from the learner's field. */
+  const paperOf = i => i >= 0 ? U.data.papers[i] : null;
+  // research expressions of a field that use only units the learner has met
+  function researchPool(id){
+    const met = new Set(L().ORDER.filter(u => L().level(U.M, u).n > 0 || (U.M.placed && U.M.placed[u])));
+    return ((U.data.research || {})[id] || []).filter(([e]) => { try { const UN = L().unitsOf(S().build(e)); return !UN.has('other') && [...UN.keys()].every(u => met.has(u) || u === 'space') } catch { return false } });
+  }
   function start(pick, opts = {}){
     clearTimeout(U.demoT); clearTimeout(U.advT);
+    toggleMap(false);
+    if (pick.kind === 'research' && !pick.lesson) pick = {...pick, lesson: {id: pick.research, title: (L().RESEARCH.find(r => r.id === pick.research) || {}).title || 'Research expressions', units: [], stage: 5}};
     const M = U.M, lesson = pick.lesson, seen = new Set(M.seen || []), D = U.data.lessons || {};
-    const pool = pick.kind === 'lesson' ? (D[lesson.id] || {}).anchors || [] : reviewPool(pick.units, 'anchors');
+    const pool = pick.kind === 'lesson' ? (D[lesson.id] || {}).anchors || [] : pick.kind === 'research' ? researchPool(pick.research) : reviewPool(pick.units, 'anchors');
     const unseen = pool.filter(([e]) => !seen.has(squash(e)));
-    const fieldFirst = list => { const f = list.filter(([, p]) => U.ctx.fieldOk(U.data.papers[p])); return f.length ? f : list };
+    const fieldFirst = list => { const f = list.filter(([, p]) => p >= 0 && U.ctx.fieldOk(U.data.papers[p])); return f.length ? f : list };
     let anchor = null;
     if (pick.kind === 'lesson' && lesson.anchor && !seen.has(squash(lesson.anchor)) && !opts.fresh) anchor = {src: lesson.anchor, p: null};
-    else { const c = fieldFirst(unseen.length ? unseen : pool); const x = c[Math.floor(Math.random() * Math.min(6, c.length))]; if (x) anchor = {src: x[0], p: U.data.papers[x[1]], k: x[2]} }
+    else { const c = fieldFirst(unseen.length ? unseen : pool); const x = c[Math.floor(Math.random() * Math.min(6, c.length))]; if (x) anchor = {src: x[0], p: paperOf(x[1]), k: x[2], gen: x[1] < 0} }
     if (!anchor) anchor = {src: lesson.anchor || L().LESSONS[0].anchor, p: null};
     const B = S().build(anchor.src), UN = L().unitsOf(B);
     anchor.B = B; anchor.U = UN;
@@ -101,11 +110,11 @@
       return A0.s - B0.s || ia - ib;
     });
     for (const u of order){
-      const lv = L().level(M, u), teach = pick.units.includes(u);
+      const lv = L().level(M, u), teach = pick.units.includes(u) && pick.kind !== 'research';
       // a unit this lesson does not teach is shown as known when the learner has met it; a due review is a diagnostic
       let state = lv.state;
       if (pick.kind === 'review' && teach) state = 'uncertain';
-      else if (!teach && lv.state !== 'new') state = 'known';
+      else if (!teach && (lv.state !== 'new' || pick.kind === 'research')) state = 'known';
       else if (!teach) state = lv.n ? 'uncertain' : 'new';
       R.chunks.push({unit: u, nodes: UN.get(u), state, status: state === 'known' ? 'known' : 'todo', tasks: null, j: 0, expl: state === 'new', demoed: false, outcome: state === 'known' ? 'known' : ''});
     }
@@ -131,6 +140,7 @@
   function chunkOf(){ return typeof U.R.sel === 'number' ? U.R.chunks[U.R.sel] : null }
   function curTask(){
     const R = U.R; if (!R) return null;
+    if (R.kind === 'placement') return R.phase === 'end' ? null : R.P.items[R.P.k] || null;
     if (R.sel === 'whole') return R.whole;
     if (R.sel === 'apply') return R.apply;
     const c = chunkOf(); if (!c) return null;
@@ -144,20 +154,21 @@
 
   // ---------------------------------------------------------------- painting
   function head(title, units, n){
-    $('ls-num').textContent = U.R && U.R.kind === 'review' ? 'review' : U.R && U.R.kind === 'practice' ? 'practice' : 'lesson ' + n;
+    const stg = U.R && U.R.lesson && U.R.lesson.stage ? L().STAGES[U.R.lesson.stage - 1].name.toLowerCase() + ' · ' : '';
+    $('ls-num').textContent = U.R && U.R.kind === 'review' ? 'review' : U.R && U.R.kind === 'practice' ? 'practice' : U.R && U.R.kind === 'research' ? stg + 'research' : U.R && U.R.kind === 'placement' ? 'placement' : stg + 'lesson ' + n;
     $('ls-name').textContent = title;
     $('ls-skills').textContent = units.map(u => L().UNITS[u].name.toLowerCase()).join(' · ');
   }
   function paint(fresh){
     const R = U.R; if (!R) return;
     const idx = L().LESSONS.indexOf(R.lesson) + 1;
-    head(R.kind === 'review' ? 'Review' : R.kind === 'practice' ? 'Free practice' : R.lesson.title, R.kind === 'lesson' ? R.lesson.units : R.pick.units, idx);
+    head(R.kind === 'review' ? 'Review' : R.kind === 'practice' ? 'Free practice' : R.lesson.title, R.kind === 'lesson' ? R.lesson.units : R.kind === 'research' ? R.chunks.map(c => c.unit) : R.pick.units, idx);
     const teach = R.chunks.filter(c => c.state !== 'known');
     $('ls-count').textContent = `${teach.filter(c => c.status !== 'todo').length}/${teach.length} constructions`;
     progress();
     pills();
     anchorDraw();
-    $('ls-cite').innerHTML = R.anchor.p ? U.ctx.cite(R.anchor.p, R.anchor.k) : '<span class="k">example expression</span>';
+    $('ls-cite').innerHTML = R.anchor.p ? U.ctx.cite(R.anchor.p, R.anchor.k) : `<span class="k">${R.anchor.gen ? 'generated example (checked: it draws and the answer checker verifies it)' : 'example expression'}</span>`;
     if (R.phase === 'end') return summary();
     panel(fresh);
   }
@@ -300,9 +311,11 @@
       el.innerHTML = `<div class="lk-kind">${esc(L().UNITS[c.unit].name.toLowerCase())}</div><p>${esc(word)}</p><div class="lk-act"><button data-act="more" class="on">practise it<kbd>alt m</kbd></button><button data-act="next">continue<kbd>↵</kbd></button></div>`;
       return;
     }
-    const kind = t.diagnostic ? 'show what you know' : (KIND[t.type] || (() => t.type))(t.guided);
+    if (!t.shown) t.shown = now();
+    const kind = t.placement ? `placement · ${L().STAGES[t.stage - 1].name.toLowerCase()}` : t.diagnostic ? 'show what you know' : t.rewrite ? 'rewrite in modern LaTeX' : (KIND[t.type] || (() => t.type))(t.guided);
     let h = `<div class="lk-kind">${esc(kind)}</div>`;
-    if (t.type === 'build') h += `<p class="lk-say">Write <b>${esc(t.say)}</b>.</p><div class="lk-target">${kx(t.target) || ''}</div>`;
+    if (t.type === 'build' && t.rewrite) h += `<p class="lk-say">Old papers write <code>${esc(t.rewrite)}</code>. Write the same in modern LaTeX.</p><div class="lk-target">${kx(t.target) || ''}</div>`;
+    else if (t.type === 'build') h += `<p class="lk-say">Write <b>${esc(t.say)}</b>.</p><div class="lk-target">${kx(t.target) || ''}</div>`;
     if (t.type === 'complete') h += `<p class="lk-say">Fill in the ${esc(L().UNITS[t.unit].roles[t.role] || t.role)} so that the source draws this.</p><div class="lk-target">${kx(t.target) || ''}</div>
       <div class="lk-src"><code>${esc(t.pre)}</code><input class="lk-gap" id="lk-in" size="${Math.max(3, t.answer.length + 2)}" spellcheck="false" autocomplete="off" aria-label="missing ${esc(t.role)}"><code>${esc(t.post)}</code></div>`;
     if (t.type === 'repair'){
@@ -311,8 +324,8 @@
       <div class="lk-bad"><span class="k">it draws</span>${d ? `<span class="lk-badout">${d}</span>` : '<span class="k">nothing: the source has an error</span>'}</div>`;
     }
     if (t.type === 'predict') h += `<p class="lk-say">What does <code>${esc(t.target)}</code> draw?</p><div class="lk-opts" role="group" aria-label="choices">${t.opts.map((o, i) => `<button data-opt="${i}" class="${(t.wrong || []).includes(i) ? 'no' : ''}${t.done && i === t.answer ? ' yes' : ''}">${kx(o) || esc(o)}<kbd>${i + 1}</kbd></button>`).join('')}</div>`;
-    if (t.type === 'whole') h += `<p class="lk-say">Write the whole expression above from memory.</p>`;
-    if (t.type === 'apply') h += `<p class="lk-say">Write this expression from a paper. It uses what you just practised.</p><div class="lk-target big">${kx(t.target) || esc(t.target)}</div><div class="ls-cite">${t.p ? U.ctx.cite(t.p, t.k) : ''}</div>`;
+    if (t.type === 'whole') h += R.kind === 'research' ? `<p class="lk-say">Write the expression above. It is from a paper you have not seen in this game.</p>` : `<p class="lk-say">Write the whole expression above from memory.</p>`;
+    if (t.type === 'apply') h += `<p class="lk-say">${t.p ? 'Write this expression from a paper.' : 'Write this expression.'} It uses what you just practised.</p><div class="lk-target big">${kx(t.target) || esc(t.target)}</div><div class="ls-cite">${t.p ? U.ctx.cite(t.p, t.k) : t.gen ? '<span class="k">generated example</span>' : ''}</div>`;
     if (t.type !== 'predict' && t.type !== 'complete') h += `<textarea id="lk-in" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="your LaTeX" placeholder="type LaTeX">${t.type === 'repair' ? esc(t.input ?? t.bad) : esc(t.input || '')}</textarea>`;
     if (t.type !== 'predict') h += `<div class="lk-prev"><span class="k">your drawing</span><span id="lk-pv"></span></div>`;
     h += `<div class="lk-fb" id="lk-fb" role="status" aria-live="polite">${t.fb || ''}</div><div class="lk-hint" id="lk-hint">${t.hintText || ''}</div>`;
@@ -326,7 +339,7 @@
   function fit(inp){ if (inp.tagName === 'TEXTAREA'){ inp.style.height = 'auto'; inp.style.height = inp.scrollHeight + 'px' } else inp.size = Math.max(3, inp.value.length + 2) }
   function full(t, v){ return t.type === 'complete' ? t.pre + v + t.post : v }
   function preview(){
-    const t = curTask() || (U.R && U.R.sel === 'apply' ? U.R.apply : null), inp = $('lk-in'), pv = $('lk-pv'); if (!t || !inp || !pv) return;
+    const t = U.R && U.R.kind === 'placement' ? U.R.P.items[U.R.P.k] : curTask() || (U.R && U.R.sel === 'apply' ? U.R.apply : null), inp = $('lk-in'), pv = $('lk-pv'); if (!t || !inp || !pv) return;
     t.input = inp.value;
     const s = full(t, inp.value);
     if (!inp.value.trim()){ pv.innerHTML = ''; return }
@@ -334,14 +347,14 @@
   }
   function pickApply(){
     const R = U.R, seen = new Set(U.M.seen || []), D = U.data.lessons || {};
-    let pool = R.kind === 'lesson' ? (D[R.lesson.id] || {}).apply || [] : reviewPool(R.pick.units, 'apply');
+    let pool = R.kind === 'lesson' ? (D[R.lesson.id] || {}).apply || [] : R.kind === 'research' ? researchPool(R.pick.research).map(x => [...x, 1]) : reviewPool(R.pick.units, 'apply');
     pool = pool.filter(([e]) => !seen.has(squash(e)) && squash(e) !== squash(R.anchor.src));
     const all = pool.filter(x => x[3]), base = all.length >= 3 ? all : pool;
-    const f = base.filter(([, p]) => U.ctx.fieldOk(U.data.papers[p])), c = f.length ? f : base;
+    const f = base.filter(([, p]) => p >= 0 && U.ctx.fieldOk(U.data.papers[p])), c = f.length ? f : base;
     const x = c[Math.floor(Math.random() * Math.min(8, c.length))];
     if (!x) return {...task('apply', R.anchor.src), p: null};
     remember(x[0]);
-    return {...task('apply', x[0]), p: U.data.papers[x[1]], k: x[2]};
+    return {...task('apply', x[0]), p: paperOf(x[1]), k: x[2], gen: x[1] < 0};
   }
 
   // ---------------------------------------------------------------- answering
@@ -357,24 +370,44 @@
     // an unfinished or unparsable input is not an answer yet: it does not use up the first try
     if (st === 'incomplete'){ fb(t, esc(L().diagnose(v, t.target, tools())), 'bad'); return }
     if (st === 'ambiguous'){ fb(t, 'The checker cannot confirm this way of writing it. Try the usual form.', 'bad'); return }
+    // the exercise practises its unit's commands: an answer that draws the same without them (\\left( vs (, \\cfrac vs
+    // \\frac) is not accepted here; a rewrite task refuses plain TeX commands. Whole and unfamiliar expressions accept any
+    // source that draws the same.
+    let why = '';
+    if (st === 'accept' && t.unit && t.type !== 'predict'){
+      const miss = L().missingNeeds(v, t.target, t.unit), bad = L().forbidden(t.unit, v);
+      if (bad.length) why = `It draws the same, but ${bad.map(c => '\\' + c).join(', ')} is plain TeX. Write it with the modern command.`;
+      else if (miss.length) why = `It draws the same, but this exercise practises ${miss.map(c => '\\' + c).join(', ')}: use it.`;
+    }
     t.tries++;
-    const ok = st === 'accept';
+    const ok = st === 'accept' && !why;
+    t.ms = now() - (t.shown || now());
     if (!t.recorded) record(t, ok);
     if (ok){
       t.done = true;
       fb(t, t.pasted ? 'Right. (Pasted, so this one does not count.)' : t.revealed ? 'Right. (The answer was shown, so this one does not count.)' : t.tries === 1 ? (t.hints >= 2 ? 'Right, with help.' : 'Right.') : 'Right now.', 'good');
       if (t.type === 'whole' || t.type === 'apply') inkWhole(t, v, true);
+      if (t.placement) return placementAfter(t, true);
       $('ls-panel').classList.add('ok');
       clearTimeout(U.advT); U.advT = setTimeout(() => { $('ls-panel').classList.remove('ok'); advance() }, reduced() ? 250 : 700);
       progress();
     } else {
-      fb(t, esc(L().diagnose(v, t.target, tools())), 'bad');
+      fb(t, esc(why || L().diagnose(v, t.target, tools())), 'bad');
       if (t.type === 'whole' || t.type === 'apply') inkWhole(t, v, false);
+      if (t.placement) return placementAfter(t, false);
       const c = chunkOf();
       // a failed diagnostic: teach it after all (the explanation opens; completion and repair follow)
       if (t.diagnostic && t.tries === 1 && c){ c.expl = true; c.tasks.splice(c.j + 1, 0, ...L().afterDiagnostic(c.unit, {met: R.met, avoid: R.avoid, seed: R.seed + 17}).map(x => ({...x, ...task(x.type, x.target), ...x}))); c.state = 'new';
         teachPanel(c, null); fb(t, esc(L().diagnose(v, t.target, tools())) + ' The explanation is open now; a few short exercises follow.', 'bad') }
     }
+  }
+  async function placementCheck(){
+    const R = U.R, t = R.P.items[R.P.k], inp = $('lk-in'); if (!t || !inp || U.busy || t.done) return;
+    const v = inp.value; if (!v.trim()) return fb(t, 'Type the LaTeX first.');
+    U.busy = true; let st; try { st = await U.ctx.check(v, t.target) } catch { st = 'reject' } finally { U.busy = false }
+    if (st === 'incomplete'){ fb(t, esc(L().diagnose(v, t.target, tools())), 'bad'); return }
+    t.tries++; t.ms = now() - t.shown;
+    placementAfter(t, st === 'accept' && !L().missingNeeds(v, t.target, t.unit).length);
   }
   function tools(){ return {key: U.ctx.key, draws: s => !!kx(s), error: kerr} }
   function fb(t, html, cls){ t.fb = html ? `<span class="${cls || ''}">${html}</span>` : ''; const el = $('lk-fb'); if (el) el.innerHTML = t.fb }
@@ -427,14 +460,17 @@
       R.log.push({type: t.type, unit: t.unit || null, ev: 'copy', ok: false, hints: t.hints, at: now()}); U.ctx.save(); return;
     }
     if (t.type === 'whole' || t.type === 'apply'){
-      const ev = t.type === 'whole' ? 'recall' : 'transfer';
+      // a research lesson's expressions are unseen corpus expressions: transfer, also for the first one
+      const ev = t.type === 'whole' && R.kind !== 'research' ? 'recall' : 'transfer';
       items = L().wholeEvidence(t.target, ev, res, t.hintedUnits);
-      stage = t.type === 'whole' ? 'recall' : R.kind === 'review' ? 'review' : 'transfer';
+      stage = ev === 'recall' ? 'recall' : R.kind === 'review' ? 'review' : 'transfer';
     } else {
       items = L().evidence(t, res);
-      stage = t.ev === 'recall' ? 'recall' : 'worked';
+      stage = t.placement ? 'placement' : t.ev === 'recall' ? 'recall' : 'worked';
     }
-    const out = Tu().record(U.M, items, now(), {stage, focus: t.unit ? L().UNITS[t.unit].skills[0] : null, solved: ok, firstTry: ok && res.firstTry && !t.revealed, hints: t.hints, ctx: t.type});
+    let size = 0; try { size = S().build(t.target).N.length } catch {}
+    const out = Tu().record(U.M, items, now(), {stage, focus: t.unit ? L().UNITS[t.unit].skills[0] : null, solved: ok, firstTry: ok && res.firstTry && !t.revealed, hints: t.hints, ctx: t.type,
+      ms: t.ms || (t.shown ? now() - t.shown : 0), size, chars: squash(t.target).length});
     remember(t.target);
     R.log.push({type: t.type, unit: t.unit || null, ev: t.ev || null, ok: ok && res.firstTry && !t.revealed, hints: t.hints, at: now()});
     t.result = out; U.ctx.save();
@@ -516,45 +552,180 @@
     const ids = new Set(R.chunks.flatMap(c => L().unitSkills(c.unit))), due = [];
     for (const id of ids){ const r = U.M.sk[id]; if (r && r.fs) due.push(r.fs.due) }
     if (due.length){ const d = Math.min(...due) - now(); h += `<p class="k">These constructions come back for review ${d < 864e5 ? 'later today' : 'in ' + Math.round(d / 864e5) + ' day' + (Math.round(d / 864e5) === 1 ? '' : 's')}. A construction counts as mastered only when it is written from memory and in an unfamiliar expression; skipped, shown and helped steps do not count.</p>` }
-    const nx = L().nextLesson(U.M, now());
-    U.next = nx;
-    const nt = nx.kind === 'review' ? 'review' : nx.kind === 'practice' ? 'free practice' : nx.lesson.title;
-    h += `<div class="lk-act"><button data-act="nextlesson" class="on">next: ${esc(nt)}<kbd>↵</kbd></button><button data-act="again">this lesson again, new expression</button><button class="linkbtn" data-act="map">lessons</button></div>`;
+    const rec = L().recommend(U.M, now(), {field: fieldOfResearch}), nx = rec[0];
+    U.next = nx; U.recs = rec.slice(1, 3);
+    const label = x => x.kind === 'review' ? 'review' : x.kind === 'practice' ? 'free practice' : x.why === 'weak' ? 'practise ' + L().UNITS[x.units[0]].name.toLowerCase() : x.lesson.title;
+    const whyText = {'review due': 'the memory model says these are due', weak: 'recent mistakes', next: 'the next lesson in the curriculum', check: 'a quick check: you may know these already', transfer: 'combine what you know on research expressions', uncertain: 'not enough evidence yet', 'all learned': ''};
+    h += `<div class="lk-act"><button data-act="nextlesson" class="on">next: ${esc(label(nx))}<kbd>↵</kbd></button><button data-act="again">this lesson again, new expression</button><button class="linkbtn" data-act="map">curriculum</button></div>`;
+    h += `<p class="k">Why: ${esc(whyText[nx.why] || nx.why)}.${U.recs.length ? ' Also suggested: ' + U.recs.map((x, i) => `<button class="linkbtn" data-rec="${i}">${esc(label(x))}</button>`).join(' · ') : ''}</p>`;
     $('ls-task').innerHTML = h;
     $('ls-task').querySelector('[data-act=nextlesson]').focus({preventScroll: true});
   }
 
-  // ---------------------------------------------------------------- lesson list (the prerequisite graph)
-  function toggleMap(force){
-    const box = $('ls-map'), show = force != null ? force : box.hidden;
+  // ---------------------------------------------------------------- curriculum (path · reference · progress)
+  /* The curriculum replaces the lesson while it is open. path: the six stages with what each lets you do, their
+   * lessons, research lessons, reviews and weak spots, placement. reference: every command the game can draw, searchable,
+   * with a live example. progress: the evaluation measures from the learner's own attempts. */
+  // a research lesson is in the learner's field when the field menu is set and its expressions come from that field
+  const fieldOfResearch = r => { const f = U.ctx.fieldName && U.ctx.fieldName(), P = U.data && U.data.papers; if (!f || f === 'all' || !P) return false; return ((U.data.research || {})[r.id] || []).slice(0, 30).some(([, p]) => p >= 0 && U.ctx.fieldOk(P[p])) };
+  function toggleMap(force, tab){
+    const box = $('ls-map'); if (!box) return;
+    const show = force != null ? force : box.hidden;
     box.hidden = !show; $('ls-mapb').setAttribute('aria-expanded', show);
-    if (!show){ const i = $('lk-in'); if (i) i.focus(); return }
-    const M = U.M, st = u => L().unitStatus(M, u), due = L().ORDER.filter(u => L().unitDue(M, u, now()));
-    let h = '<div class="lm-h"><b>lessons</b><span class="sp"></span><button class="linkbtn" data-act="mapclose">close<kbd>esc</kbd></button></div><ol>';
-    L().LESSONS.forEach((l, i) => {
-      const ok = L().prereqsMet(M, l), miss = L().missingPrereqs(M, l).map(u => L().UNITS[u].name.toLowerCase());
-      h += `<li><button data-lesson="${l.id}" ${ok ? '' : 'disabled'}>${i + 1}. ${esc(l.title)}</button> <span class="k">${l.units.map(u => `${esc(L().UNITS[u].name.toLowerCase())}: ${st(u)}`).join(' · ')}${ok ? '' : ' · needs ' + esc(miss.join(', '))}</span></li>`;
-    });
-    h += '</ol>';
-    h += due.length ? `<p><button data-act="review">review now</button> <span class="k">due: ${due.map(u => esc(L().UNITS[u].name.toLowerCase())).join(', ')}</span></p>` : '<p class="k">No reviews due.</p>';
-    const s = Tu().summary(M, now()), m = Tu().measures(M);
-    h += `<p class="k">Unfamiliar expressions right on the first try: ${m.transfer.n ? m.transfer.firstTry + ' of ' + m.transfer.n : 'none yet'} · recalled a day or more later: ${m.delayed.n ? m.delayed.ok + ' of ' + m.delayed.n : 'none yet'}</p>`;
+    $('lesson').classList.toggle('mapmode', show);
+    if (!show){ const i = $('lk-in'); if (i) i.focus({preventScroll: true}); return }
+    U.tab = tab || U.tab || 'path';
+    mapPaint();
+  }
+  function mapPaint(){
+    const box = $('ls-map'), tabs = [['path', 'path'], ['reference', 'reference'], ['progress', 'progress']];
+    let h = `<div class="lm-h"><div class="lm-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${U.tab === k}" class="${U.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div><span class="sp"></span><button class="linkbtn" data-act="mapclose">back to the lesson<kbd>esc</kbd></button></div>`;
+    h += `<div class="lm-body" role="tabpanel">${U.tab === 'reference' ? refHTML() : U.tab === 'progress' ? progressHTML() : pathHTML()}</div>`;
     box.innerHTML = h;
-    const f = box.querySelector('button:not([disabled])'); if (f) f.focus();
+    if (U.tab === 'reference'){ refList(); const q = $('rf-q'); if (q) q.focus({preventScroll: true}) }
+    else { const f = box.querySelector('.lm-body button:not([disabled])'); if (f) f.focus({preventScroll: true}) }
+  }
+  function pathHTML(){
+    const M = U.M, st = u => L().unitStatus(M, u), so = L().stageOf(M), recs = L().recommend(M, now(), {field: fieldOfResearch});
+    const due = L().ORDER.filter(u => L().unitDue(M, u, now()));
+    const weak = recs.filter(r => r.why === 'weak');
+    let h = `<p class="lm-stage">${so.reached ? `You have shown <b>${esc(L().STAGES[so.reached - 1].name)}</b>.` : 'No stage shown yet.'} ${so.next ? `Next: ${esc(so.next.name)} — ${esc(so.next.can)}` : 'All six stages shown.'}</p>`;
+    h += `<div class="lm-do">${due.length ? `<button data-act="review">review now<span class="k"> · ${due.length} due</span></button>` : '<span class="k">no reviews due</span>'}${weak.length ? `<button data-rec-weak="0">weak spot: ${esc(L().UNITS[weak[0].units[0]].name.toLowerCase())}</button>` : ''}<button data-act="placement">placement test</button><span class="k">field: ${esc(U.ctx.fieldName ? U.ctx.fieldName() : 'all')} (set it with the field menu above)</span></div>`;
+    for (const S0 of L().STAGES){
+      const ls = L().LESSONS.filter(l => l.stage === S0.n), reached = so.reached >= S0.n;
+      h += `<section class="lm-st"><h3>${S0.n}. ${esc(S0.name)} <span class="k">${reached ? '· shown' : ''}</span></h3><p class="k">${esc(S0.can)}</p><ol>`;
+      for (const l of ls){
+        const ok = L().prereqsMet(M, l), miss = L().missingPrereqs(M, l).map(u => L().UNITS[u].name.toLowerCase());
+        const ss = l.units.map(u => st(u)), lab = ss.every(x => x === 'retained' || x === 'mastered') ? 'mastered' : ss.some(x => x !== 'new') ? 'started' : '';
+        h += `<li><button data-lesson="${l.id}" class="${ok ? '' : 'lk'}" title="${ok ? '' : 'prerequisites not met yet: you can still open it'}">${esc(l.title)}</button> <span class="k">${l.units.map(u => `${esc(L().UNITS[u].name.toLowerCase())}: ${st(u)}`).join(' · ')}${ok ? '' : ' · first: ' + esc(miss.join(', '))}</span>${lab !== 'mastered' ? ` <button class="linkbtn" data-challenge="${l.id}" title="one task per skill from memory, no teaching">challenge</button>` : ''}</li>`;
+      }
+      if (S0.n === 5) for (const r of L().RESEARCH){ const n = researchPool(r.id).length; h += `<li><button data-research="${r.id}" ${n ? '' : 'disabled'}>${esc(r.title)}</button> <span class="k">${n ? n + ' expressions you can write with what you have met' : 'opens once you have met more units'}</span></li>` }
+      h += '</ol></section>';
+    }
+    return h;
+  }
+  // ---- reference
+  function refHTML(){
+    if (!U.cov){ loadCov(); return '<p class="k">loading the command reference…</p>' }
+    const c = U.cov.counts;
+    return `<div class="rf-top"><input id="rf-q" type="search" placeholder="search: name, meaning or symbol (arrow, \\\\to, ≤, matrix …)" aria-label="search commands" autocomplete="off" spellcheck="false" value="${esc(U.rq || '')}">
+      <label class="k"><input type="checkbox" id="rf-all" ${U.rall ? 'checked' : ''}> also commands not taught</label></div>
+      <p class="k">${c.renderable} commands draw in this game; ${c.teachable} are taught in the curriculum; together they cover ${Math.round(c.corpus_share_teachable * 1000) / 10}% of the command uses in the research corpus. Not every LaTeX command is supported: see “also commands not taught” for what is excluded and why.</p>
+      <div id="rf-list" class="rf-list" role="list"></div>`;
+  }
+  async function loadCov(){ try { U.cov = await (await fetch('data/coverage.json')).json() } catch { U.cov = {counts: {renderable: 0, teachable: 0, corpus_share_teachable: 0}, rows: []} } if (!$('ls-map').hidden && U.tab === 'reference') mapPaint() }
+  function refMatch(r, q){
+    if (!q) return true;
+    const t = (r.n + ' ' + (r.doc || '') + ' ' + (r.uni || '') + ' ' + (r.char || '') + ' ' + (r.unit ? L().UNITS[r.unit].name : '') + ' ' + (r.alias || '')).toLowerCase();
+    return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => t.includes(w.replace(/^\\\\/, '\\\\')));
+  }
+  function refList(){
+    const el = $('rf-list'); if (!el || !U.cov) return;
+    const q = (U.rq || '').trim();
+    let rows = U.cov.rows.filter(r => r.katex && (U.rall || (r.unit && !r.why)) && refMatch(r, q));
+    rows.sort((a, b) => (refMatch({n: a.n}, q) ? 0 : 1) - (refMatch({n: b.n}, q) ? 0 : 1) || (b.corpus - a.corpus));
+    const shown = rows.slice(0, 60);
+    el.innerHTML = shown.map((r, i) => {
+      const draw = kx(r.probe, {displayMode: false}) || '';
+      return `<div class="rf-row" role="listitem" tabindex="0" data-rf="${esc(r.n)}"><span class="rf-d">${draw}</span><code>${esc(r.n)}</code><span class="rf-w">${esc(r.doc || (r.uni ? r.uni.toLowerCase() : ''))}</span><span class="k">${r.unit ? esc(L().UNITS[r.unit].name.toLowerCase()) : esc(r.why ? 'not taught' : '')}</span></div>`;
+    }).join('') + (rows.length > 60 ? `<p class="k">${rows.length - 60} more: refine the search.</p>` : rows.length ? '' : '<p class="k">Nothing found.</p>');
+  }
+  function refOpen(name){
+    const r = U.cov.rows.find(x => x.n === name), row = document.querySelector(`.rf-row[data-rf="${CSS.escape(name)}"]`); if (!r || !row) return;
+    const old = document.querySelector('.rf-det'); if (old){ const was = old.dataset.rf; old.remove(); if (was === name) return }
+    const facts = [r.cls === 'alias' && r.alias ? `same drawing as <code>${esc(r.alias)}</code>` : r.cls === 'historical' ? 'historical plain TeX syntax: prefer the modern form' : r.cls,
+      r.pkg ? `defined by ${esc(r.pkg === 'kernel' ? 'LaTeX itself' : r.pkg)}` : '', r.v === 'verified' ? 'answers checked by the fast checker' : r.v === 'cross-checked' ? 'answers checked by both renderers' : 'answers not verified',
+      r.unit ? `taught in ${esc(L().UNITS[r.unit].name.toLowerCase())} (stage ${r.stage})` : r.why ? esc(r.why) : '', r.corpus ? `in ${r.corpus.toLocaleString()} corpus expressions` : 'not in the corpus', r.uni ? esc(r.uni.toLowerCase()) : ''].filter(Boolean);
+    const d = document.createElement('div'); d.className = 'rf-det'; d.dataset.rf = name;
+    d.innerHTML = `<p>${facts.join(' · ')}</p><div class="lt-ex"><span class="k">try it</span><input class="rf-try" value="${esc(r.probe)}" spellcheck="false" autocomplete="off" aria-label="example source"><div class="rf-out" aria-live="polite">${kx(r.probe) || ''}</div></div>${r.unit ? `<button data-practise="${esc(r.unit)}">practise ${esc(L().UNITS[r.unit].name.toLowerCase())}</button>` : ''}`;
+    row.after(d);
+  }
+  // ---- progress (eval-1 measures)
+  function progressHTML(){
+    const M = U.M, m = L().metrics(M), so = L().stageOf(M), pc = x => x.n ? `${x.ok} of ${x.n} (${Math.round(100 * x.ok / x.n)}%)` : 'no attempts yet';
+    const tr = (a, b, unit, better) => a == null || b == null ? 'not enough attempts yet' : `${a}${unit} early → ${b}${unit} recent${a !== b ? (better(b, a) ? ' (better)' : ' (worse)') : ''}`;
+    let h = `<p class="lm-stage">${so.reached ? `Stage shown: <b>${esc(L().STAGES[so.reached - 1].name)}</b>` : 'No stage shown yet'}${so.next ? ` · for ${esc(so.next.name)}: ${so.left.length ? 'practise ' + esc(so.left.map(u => L().UNITS[u].name.toLowerCase()).join(', ')) : 'one unfamiliar research expression right first time'}` : ''}</p>`;
+    h += `<table class="lm-tab"><tbody>
+      <tr><th>written from memory, right first time, without hints</th><td>${pc(m.firstAttempt)}</td></tr>
+      <tr><th>unseen research expressions, right first time</th><td>${pc(m.unseen)}</td></tr>
+      <tr><th>…combining units from different stages</th><td>${pc(m.crossFamily)}</td></tr>
+      <tr><th>recalled a day or more later</th><td>${m.delayed.n ? `${m.delayed.ok} of ${m.delayed.n}` : 'no delayed reviews yet'}</td></tr>
+      <tr><th>hints per task</th><td>${tr(m.hints.early, m.hints.recent, '', (b, a) => b < a)}</td></tr>
+      <tr><th>largest expression written unaided (structure size)</th><td>${tr(m.complexity.early, m.complexity.recent, '', (b, a) => b > a)}</td></tr>
+      <tr><th>seconds per character, right answers only</th><td>${tr(m.speed.early, m.speed.recent, ' s', (b, a) => b < a)}${m.speed.n ? ` · fluent: ${m.speed.fluent} of ${m.speed.n}` : ''}</td></tr></tbody></table>`;
+    h += `<p class="k">These come from your own attempts in this browser. Completed exercises are not counted as learning: only answers written from memory, on unseen expressions, and after a delay. Fluent means right on the first try, unaided, in under ${L().FLUENT.base / 1000} s + ${L().FLUENT.perChar / 1000} s per character.</p>`;
+    const rows = L().ORDER.map(u => [u, L().ladderOf(M, u)]).filter(([, lv]) => lv >= 0);
+    if (rows.length){
+      h += `<table class="lm-tab lm-lad"><thead><tr><th>unit</th>${L().LADDER.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(([u, lv]) => `<tr><th>${esc(L().UNITS[u].name.toLowerCase())}</th>${L().LADDER.map((x, i) => `<td>${i <= lv ? '■' : '·'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      h += '<p class="k">■ highest level shown so far for each unit (levels below it are marked too).</p>';
+    }
+    return h;
+  }
+
+  // ---------------------------------------------------------------- placement (optional, adaptive)
+  function placement(){
+    toggleMap(false); clearTimeout(U.advT);
+    const P = {stage: 2, right: 0, wrong: 0, passed: 0, tried: [], avoid: new Set(), items: [], seed: (now() & 0xffff) + 1, down: false};
+    U.R = {kind: 'placement', P, lesson: {title: 'Placement', units: [], stage: 0}, pick: {kind: 'placement', units: []}, chunks: [], sel: null, phase: 'place', whole: task('whole', ''), apply: null, log: [], met: new Set(), avoid: P.avoid, anchor: {src: '', B: null}};
+    placementStage(); placementPaint();
+  }
+  function placementStage(){ const P = U.R.P; P.right = 0; P.wrong = 0; P.items = L().placementItems(P.stage, P.seed + P.stage * 13, P.avoid).map(x => ({...x, ...task(x.type, x.target), ...x})); P.k = 0 }
+  function placementPaint(){
+    const R = U.R, P = R.P, t = P.items[P.k];
+    $('ls-num').textContent = 'placement'; $('ls-name').textContent = 'Where to start'; $('ls-skills').textContent = `stage ${P.stage} of 6: ${L().STAGES[P.stage - 1].name.toLowerCase()}`;
+    $('ls-count').textContent = ''; $('ls-prog').innerHTML = L().STAGES.map(s => `<i class="${s.n <= P.passed ? 'd' : ''}${s.n === P.stage ? ' on' : ''}" title="${esc(s.name)}"></i>`).join('');
+    $('ls-pills').innerHTML = ''; $('ls-cite').innerHTML = '<span class="k">write each one from memory; skip any you do not know (a skip counts as not known)</span>';
+    $('ls-eq').innerHTML = t ? kx(t.target) || '' : ''; $('ls-eq').dataset.src = '';
+    $('ls-panel').classList.add('solo'); $('ls-teach').innerHTML = '';
+    if (!t) return placementEnd();
+    $('ls-task').innerHTML = `<div class="lk-kind">placement · ${esc(L().STAGES[P.stage - 1].name.toLowerCase())}</div><p class="lk-say">Write <b>${esc(t.say)}</b> (drawn above).</p>
+      <textarea id="lk-in" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="your LaTeX" placeholder="type LaTeX"></textarea><div class="lk-prev"><span class="k">your drawing</span><span id="lk-pv"></span></div>
+      <div class="lk-fb" id="lk-fb" role="status" aria-live="polite"></div><div class="lk-act"><button data-act="check" class="on">check<kbd>↵</kbd></button><span class="sp"></span><button class="linkbtn" data-act="skip">I don't know this</button><button class="linkbtn" data-act="placeend">stop here</button></div>`;
+    t.shown = now(); $('lk-in').focus({preventScroll: true});
+  }
+  function placementAfter(t, ok){
+    const P = U.R.P; t.done = true; if (!t.recorded) record(t, ok);
+    ok ? P.right++ : P.wrong++; P.k++;
+    fb(t, ok ? 'Right.' : 'Not this one: noted.', ok ? 'good' : 'bad');
+    const nx = L().placementNext(P);
+    clearTimeout(U.advT); U.advT = setTimeout(() => {
+      if (nx === 'up'){ P.passed = Math.max(P.passed, P.stage); if (P.stage >= 6 || P.down) return placementEnd(); P.stage++; placementStage() }
+      else if (nx === 'stop'){ if (P.stage === 2 && !P.passed && !P.down){ P.down = true; P.stage = 1; placementStage() } else return placementEnd() }
+      else if (P.k >= P.items.length){ return placementEnd() }
+      placementPaint();
+    }, reduced() ? 200 : 600);
+  }
+  function placementEnd(){
+    const P = U.R.P; L().placeUpTo(U.M, P.passed); U.M.asked = true; U.ctx.save();
+    const nx = L().nextLesson(U.M, now(), {scored: true}); U.next = nx; U.R.phase = 'end';
+    $('ls-eq').innerHTML = ''; $('ls-prog').innerHTML = '';
+    $('ls-task').innerHTML = `<div class="lk-kind">placement done</div><p>${P.passed ? `You showed the skills of <b>${esc(L().STAGES[P.passed - 1].name)}</b>${P.passed > 1 ? ' and the stages before it' : ''}. Those lessons start with a quick check instead of teaching; nothing is marked as known until you show it in a lesson.` : 'We start at the beginning. Every construction is explained and practised.'}</p>
+      <div class="lk-act"><button data-act="nextlesson" class="on">start: ${esc(nx.lesson.title)}<kbd>↵</kbd></button><button class="linkbtn" data-act="map">curriculum</button></div>`;
+    $('ls-task').querySelector('button').focus({preventScroll: true});
   }
 
   // ---------------------------------------------------------------- events
   function onClick(e){
+    const rf = e.target.closest('.rf-row'); if (rf) return refOpen(rf.dataset.rf);
+    if (e.target.id === 'rf-all'){ U.rall = e.target.checked; return refList() }
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.ask) return answerAsk(b.dataset.ask);
     if (b.dataset.chunk != null) return select(/^\d+$/.test(b.dataset.chunk) ? +b.dataset.chunk : b.dataset.chunk);
     if (b.dataset.opt != null) return choose(+b.dataset.opt);
     if (b.dataset.lesson){ toggleMap(false); return start({kind: 'lesson', lesson: L().lessonById(b.dataset.lesson), units: L().lessonById(b.dataset.lesson).units}, {fresh: true}) }
+    if (b.dataset.challenge){ const l = L().lessonById(b.dataset.challenge); toggleMap(false); return start({kind: 'review', lesson: l, units: l.units, why: 'challenge'}, {fresh: true}) }
+    if (b.dataset.research){ toggleMap(false); return start({kind: 'research', research: b.dataset.research, units: []}) }
+    if (b.dataset.tab){ U.tab = b.dataset.tab; return mapPaint() }
+    if (b.dataset.rec != null) return start(U.recs[+b.dataset.rec]);
+    if (b.dataset.recWeak != null){ const w = L().recommend(U.M, now()).filter(r => r.why === 'weak')[+b.dataset.recWeak]; if (w) return start(w) }
+    if (b.dataset.practise){ const l = L().LESSONS.find(x => x.units.includes(b.dataset.practise)); if (l){ toggleMap(false); return start({kind: 'lesson', lesson: l, units: l.units}, {fresh: true}) } }
     if (b.classList.contains('lt-role')) return roleLight(b.dataset.role);
     const a = b.dataset.act;
-    if (a === 'check') return check();
+    if (a === 'check') return U.R && U.R.kind === 'placement' ? placementCheck() : check();
+    if (a === 'placement') return placement();
+    if (a === 'placeend') return placementEnd();
     if (a === 'hint') return hint();
-    if (a === 'skip') return skip();
+    if (a === 'skip'){ if (U.R && U.R.kind === 'placement'){ const t = U.R.P.items[U.R.P.k]; if (t) return placementAfter(t, false) } return skip() }
     if (a === 'know') return know();
     if (a === 'more') return more();
     if (a === 'expl') return toggleExpl();
@@ -563,10 +734,12 @@
     if (a === 'again') return start({...U.R.pick}, {fresh: true});
     if (a === 'map') return toggleMap(true);
     if (a === 'mapclose') return toggleMap(false);
-    if (a === 'review'){ toggleMap(false); const n = L().nextLesson(U.M, now()); return start(n) }
+    if (a === 'review'){ toggleMap(false); const n = L().recommend(U.M, now()).find(r => r.kind === 'review') || L().nextLesson(U.M, now()); return start(n) }
   }
   function onInput(e){
     const t = e.target;
+    if (t.id === 'rf-q'){ U.rq = t.value; return refList() }
+    if (t.classList.contains('rf-try')){ const o = t.parentNode.querySelector('.rf-out'); const h = kx(t.value); o.innerHTML = h || '<span class="k">does not draw yet</span>'; return }
     if (t.id === 'lk-in'){ fit(t); preview(); const k = curTask(); if (k && k.fb && /bad/.test(k.fb)){ k.fb = ''; const f = $('lk-fb'); if (f) f.innerHTML = '' } return }
     if (t.matches('.lt-ex input')){ const c = chunkOf(); if (!c) return; c.exv[+t.dataset.i] = t.value; t.size = Math.max(2, t.value.length + 1); exampleDraw(c); exHi(+t.dataset.i) }
   }
@@ -582,7 +755,13 @@
   function onKey(e){
     if ($('lesson').hidden || !U.R && !$('ls-task').querySelector('[data-ask]')) return;
     if (e.repeat && e.key === 'Enter') return;
-    if (!$('ls-map').hidden){ if (e.key === 'Escape'){ e.preventDefault(); toggleMap(false) } return }
+    if (e.altKey && e.code === 'KeyC'){ e.preventDefault(); e.stopPropagation(); return toggleMap() }
+    if (!$('ls-map').hidden){
+      if (e.key === 'Escape'){ e.preventDefault(); toggleMap(false) }
+      else if (e.key === 'Enter' && e.target.classList.contains('rf-row')){ e.preventDefault(); refOpen(e.target.dataset.rf) }
+      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.classList.contains('rf-row')){ e.preventDefault(); const rows = [...document.querySelectorAll('.rf-row')], i = rows.indexOf(e.target), n = rows[i + (e.key === 'ArrowDown' ? 1 : -1)]; if (n) n.focus(); else if (e.key === 'ArrowUp') $('rf-q').focus() }
+      return;
+    }
     const inTask = e.target && e.target.id === 'lk-in';
     if (e.altKey && !e.ctrlKey && !e.metaKey){
       const k = e.code;
@@ -591,14 +770,14 @@
       return;
     }
     const ask = $('ls-task').querySelector('[data-ask]');
-    if (ask && /^[12]$/.test(e.key)){ e.preventDefault(); return answerAsk(e.key === '1' ? 'new' : 'some') }
+    if (ask && /^[123]$/.test(e.key)){ e.preventDefault(); return answerAsk(e.key === '1' ? 'new' : e.key === '2' ? 'some' : 'place') }
     if (!U.R) return;
     const t = curTask();
     if (t && t.type === 'predict' && /^[1-9]$/.test(e.key) && !e.target.matches('input,textarea')){ e.preventDefault(); return choose(+e.key - 1) }
     if (e.key === 'Enter' && !e.shiftKey){
-      if (inTask){ e.preventDefault(); e.stopPropagation(); return check() }
+      if (inTask){ e.preventDefault(); e.stopPropagation(); return U.R.kind === 'placement' ? placementCheck() : check() }
       if (e.target.matches('.lt-ex input')){ e.preventDefault(); return }
-      if (U.R.phase === 'end' && !e.target.matches('button')){ e.preventDefault(); return start(U.next || L().nextLesson(U.M, now())) }
+      if (U.R.phase === 'end' && !e.target.matches('button')){ e.preventDefault(); return start(U.next || L().nextLesson(U.M, now(), {scored: true})) }
       if (!t && chunkOf() && !e.target.matches('button')){ e.preventDefault(); return goNext() }
     }
   }
@@ -608,7 +787,7 @@
     select(keys[Math.max(0, Math.min(keys.length - 1, i + d))]);
   }
 
-  root.LessonUI = {open, close, version: 'lesson-ui-1',
+  root.LessonUI = {open, close, version: 'lesson-ui-2', placement, toggleMap, get tab(){ return U.tab }, set tab(v){ U.tab = v },
     // test hooks
     get R(){ return U.R }, get M(){ return U.M }, curTask, check, choose, hint, skip, know, more, select, toggleExpl, start, answerAsk, step, get data(){ return U.data }};
 })(typeof window !== 'undefined' ? window : globalThis);

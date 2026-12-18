@@ -507,6 +507,7 @@ async function present(){
   $('eq').scrollLeft = 0; eqBar();
   setProgress();
   const [id, title, au, cat] = x.p;
+  if (x.srv) $('cite').innerHTML = '<span class="k">rated expression · chosen, timed and checked by the game server</span>'; else
   $('cite').innerHTML = `<span class="k">${x.ex && !x.ex.whole ? 'part of an expression ' : ''}${esc(KIND[x.k] || '')} of</span><br><a class="t" href="https://arxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">${richTitle(title)}</a><br>${esc(au)} <span class="k">· arXiv:${esc(id)} · ${esc(cat || '')} · ${esc(LIC_TEXT[x.lic] || '')}</span>`;
   $('msg').textContent = lastMsg; lastMsg = '';
   if (!runCfg.contest) $('inp').value = '';
@@ -518,7 +519,7 @@ async function present(){
   // expression and every learn expression are timed from the first keystroke
   if (runCfg.competitive || (round.list.length > 0 && runCfg.mode !== 'learn')) started = presentAt;
   if (runCfg.contest){ const sv = CT.st[cur.ct]; if (sv?.started) started = sv.started; CT.st[cur.ct] = {...(sv || {}), started} }
-  if (runCfg.mode === 'survival') exprDL = Clock.deadline(runLimit(cur.T, round.sv.k) * 1000, presentAt);
+  if (runCfg.mode === 'survival') exprDL = Clock.deadline(x.limMs || runLimit(cur.T, round.sv.k) * 1000, presentAt);
   tick();
 }
 function shake(){ const st = $('stage'); st.classList.remove('shk'); void st.offsetWidth; st.classList.add('shk') }
@@ -989,9 +990,10 @@ function rateOK(){
 }
 function setView(v){
   MP.view = v;
-  for (const c of ['view-play', 'view-browser', 'view-lobby', 'view-race', 'view-config', 'view-lesson']) document.body.classList.toggle(c, c === 'view-' + v);
+  for (const c of ['view-play', 'view-browser', 'view-lobby', 'view-race', 'view-config', 'view-lesson', 'view-gate', 'view-account']) document.body.classList.toggle(c, c === 'view-' + v);
   if (v !== 'lesson' && window.LessonUI) LessonUI.close();
   $('mp').hidden = !(v === 'browser' || v === 'lobby');
+  $('gate').hidden = v !== 'gate'; $('acctv').hidden = v !== 'account';
   $('mp-out').hidden = v !== 'browser'; $('mp-lobby').hidden = v !== 'lobby';
   $('opp').hidden = v !== 'race';
   $('b-concede').hidden = !(v === 'race' && MP.racing && !MP.spec);
@@ -1037,7 +1039,9 @@ function ncPaint(){
   $('nc-np').hidden = NC.fmt !== 'contest'; timeButtons($('nc-time'), NC.fmt, NC); $('nc-ranked').textContent = rankedText(NC.fmt);
 }
 function cfgPanel(open){ $('mp-cfgpanel').hidden = !open; $('mp-new').hidden = open; $('mp-new').setAttribute('aria-expanded', open); if (open){ ncPaint(); $('mp-rname').focus() } else $('mp-new').focus({preventScroll: true}) }
-for (const k of Object.keys(NC)) $('nc-' + k)?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.hidden) return; NC[k] = b.dataset.v;
+for (const k of Object.keys(NC)) $('nc-' + k)?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.hidden) return;
+  if (k === 'rules' && b.dataset.v === 'ranked' && !rankedOK(NC.fmt)) return rankedGate(NC.fmt, {create: {...NC, rules: 'ranked'}});
+  NC[k] = b.dataset.v;
   if (k === 'fmt' && !(NC.fmt === 'contest' ? CONFIG.mp.contestTimes : CONFIG.mp.timedTimes).includes(+NC.time)) NC.time = NC.fmt === 'contest' ? '600' : '120'; ncPaint() });
 // the duration choices depend on the format; buttons for the other format are hidden, never removed
 function timeButtons(g, fmt, c){ const ok = fmt === 'contest' ? CONFIG.mp.contestTimes : CONFIG.mp.timedTimes; g.querySelectorAll('button').forEach(b => { b.hidden = !ok.includes(+b.dataset.v) }) }
@@ -1234,6 +1238,7 @@ async function joinRoom(code, rejoin, watch){
   if (!MP.st){ await leaveRoom(''); mpMsg(''); return codeErr('no open room with that code') }
   if (!rejoin){
     if (MP.st.expired){ await leaveRoom(''); mpMsg(''); return codeErr('that invitation has expired') }
+    if (MP.st.cfg.rules === 'ranked' && !MP.spec && !rankedOK(MP.st.cfg.fmt)){ const f = MP.st.cfg.fmt; await leaveRoom(''); mpMsg(''); return rankedGate(f, {join: code}) }
     if (MP.st.cfg.rules === 'ranked' && MatchRules.cooldownLeft(store.rel, Date.now()) && !MP.spec){ MP.spec = true; push(); mpMsg('you left ranked matches recently: watching until the cooldown ends') }
     else if (MP.st.status !== 'lobby' && !MP.spec){ MP.spec = true; push(); mpMsg('that match has already started: you are watching') }
     else if (!MP.spec && racers().filter(p => !p.sameTab).length >= MP.st.cfg.cap){ MP.spec = true; push(); mpMsg('the room is full: you are watching') }
@@ -1370,7 +1375,7 @@ async function beginRace(skipTo = 0, resume){
   if (resume && round){ round.pts = resume.pts || 0; for (let i = 0; i < skipTo; i++) round.list.push({kind: 'earlier', e: '', p: ['', '', ''], D: 0, pts: 0, I: 0}); upd() }
   renderPeers();
 }
-$('mp-create').onclick = () => { cfgPanel(false); $('mp-cfgpanel').hidden = true; createRoom(NC.rules === 'ranked' ? 'private' : NC.vis, {...NC}) };
+$('mp-create').onclick = () => { if (NC.rules === 'ranked' && !rankedOK(NC.fmt)) return rankedGate(NC.fmt, {create: {...NC}}); cfgPanel(false); $('mp-cfgpanel').hidden = true; createRoom(NC.rules === 'ranked' ? 'private' : NC.vis, {...NC}) };
 $('mp-join').onclick = () => joinRoom($('mp-joincode').value);
 $('mp-joincode').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); joinRoom($('mp-joincode').value) } });
 $('mp-leave').onclick = () => leaveRoom('');
@@ -1378,6 +1383,7 @@ $('mp-copycode').onclick = () => copyText(MP.code, 'room code copied');
 $('mp-copylink').onclick = () => copyText(APP_URL + '#room-' + MP.code.toLowerCase(), 'invite link copied');
 $('mp-ready').onclick = () => {
   if (!MP.st) return;
+  if (!MP.ready && MP.st.cfg.rules === 'ranked' && !rankedOK(MP.st.cfg.fmt)) return rankedGate(MP.st.cfg.fmt, {lobby: true});
   if (!MP.ready && MP.st.cfg.rules === 'ranked' && MatchRules.cooldownLeft(store.rel, Date.now())) return mpMsg('ranked play is paused for you for ' + Math.ceil(MatchRules.cooldownLeft(store.rel, Date.now()) / 1000) + ' s');
   MP.ready = !MP.ready; G.dispatch(MP.ready ? 'ready' : 'unready'); push(); renderLobby();
 };
@@ -1392,6 +1398,7 @@ $('mp-start').onclick = () => {
   const st = MP.st, rs = racers().sort(byJoin);
   if (rs.length < 2) return mpMsg('at least two players are needed');
   if (!rs.every(p => p.presence.host || p.presence.ready === st.cfgVer)) return mpMsg('not everyone is ready');
+  if (st.cfg.rules === 'ranked' && !rankedOK(st.cfg.fmt)) return rankedGate(st.cfg.fmt, {lobby: true});
   if (st.cfg.rules === 'ranked' && MatchRules.cooldownLeft(store.rel, Date.now())) return mpMsg('ranked play is paused for you for a moment');
   const roster = rs.slice(0, +st.cfg.cap).map(p => ({pid: p.presence.pid, uid: p.presence.uid || null, name: Ident.clean(p.presence.name)}));
   const rk = st.cfg.rules === 'ranked', ctst = st.cfg.fmt === 'contest';
@@ -1406,6 +1413,7 @@ $('mp-start').onclick = () => {
 const LOBBY_GROUPS = [['mp-rules', 'rules'], ['mp-fmt', 'fmt'], ['mp-hints', 'hints'], ['mp-cap', 'cap'], ['mp-diff', 'diff'], ['mp-n', 'n'], ['mp-time', 'time'], ['mp-np', 'np']];
 for (const [g, k] of LOBBY_GROUPS) $(g).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !MP.host || b.disabled || b.hidden || MP.st.status !== 'lobby') return;
+  if (k === 'rules' && b.dataset.v === 'ranked' && !rankedOK(MP.st.cfg.fmt)) return rankedGate(MP.st.cfg.fmt, {lobby: true});
   let c = {...MP.st.cfg, [k]: k === 'cap' ? +b.dataset.v : b.dataset.v};
   if (k === 'fmt' && !(c.fmt === 'contest' ? CONFIG.mp.contestTimes : CONFIG.mp.timedTimes).includes(+c.time)) c.time = c.fmt === 'contest' ? '600' : '120';
   if (c.rules === 'ranked' && (k === 'rules' || k === 'fmt')) c = {...c, ...rankedCfg(c.fmt)};
@@ -1651,6 +1659,7 @@ $('stage').addEventListener('click', () => { if (!hintMode) focusIn() });
 document.addEventListener('keydown', e => {
   if ($('prof').classList.contains('show') || !$('confirm').hidden) return;
   if (MP.view === 'lesson') return;                                         // the lesson screen has its own keys (lessonui.js)
+  if (MP.view === 'account' || MP.view === 'gate') return;                  // forms and buttons of their own (acctui.js)
   if (e.repeat && (e.key === 'Escape' || e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); return }   // held keys never repeat actions
   if ($('over').classList.contains('show')){ if (e.key === 'Enter' && !/^(BUTTON|INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)){ e.preventDefault(); again() } return }
   if (/^(mp-name|mp-joincode|mp-rname|pf-fb)$/.test(document.activeElement?.id)) return;
@@ -1672,7 +1681,7 @@ $('b-skip').onclick = () => { skip(); focusIn() };
 $('b-new').onclick = () => restart();
 $('b-start').onclick = () => startFromConfig();
 // a rated attempt starts only from the configuration screen, after an explicit commit
-function startFromConfig(){ if (surv() && cfg.sfmt === 'rated') return ratedStart(); startRound() }
+function startFromConfig(){ if (surv() && cfg.sfmt === 'rated') return Account.canRate('survival') ? ratedStart() : showConfig(); startRound() }
 function restart(){
   if (cfg.mode === 'multi') return note('in a room, the host starts each match');
   if (G.state === 'VALIDATING') return;                                     // never restart while an answer is being scored
@@ -1705,6 +1714,8 @@ addEventListener('online', () => { if (G.state === 'DISCONNECTED'){ G.dispatch('
 async function presentAgain(){ if (G.state !== 'TRANSITIONING' || !cur) return; const x = {e: cur.raw, p: cur.p, T: cur.T, k: cur.k, id: cur.id, sid: cur.sid, lic: cur.lic, h: cur.ck?.hash, q: cur.xq}; const ni = nextItem; nextItem = async () => { nextItem = ni; return x }; await present() }
 
 function showConfig(){
+  // TCR-affecting modes need a verified account (acct-1): the gate replaces the game area; nothing starts behind it
+  if (cfg.mode === 'survival' && cfg.sfmt === 'rated' && !Account.canRate('survival')){ cur = null; return AcctUI.gate('survival', {mode: 'survival', sfmt: 'rated'}) }
   // competitive solo modes wait on a configuration screen with an explicit start
   setView('config'); cur = null; round = newRound(); upd();
   const t = cfg.mode === 'compete' ? `compete · ${cfg.time}s · ${diffLabel(cfg.diff)} · no pasting · clock starts when each equation appears`
@@ -1713,7 +1724,7 @@ function showConfig(){
   const rated = cfg.mode === 'survival' && cfg.sfmt === 'rated', rt = rated ? ratedConfigText() : null;
   const sub = rated ? rt[1] : cfg.mode === 'survival' ? 'casual: no rating · restart or leave any time · settings are locked once the countdown starts' : 'settings are locked once the countdown starts';
   $('eq').innerHTML = `<div class="cfgmsg"><div>${esc(rated ? rt[0] : t)}</div><div class="k">${esc(sub)}</div></div>`;
-  $('b-start').innerHTML = (rated ? 'commit and start' : 'start') + '<kbd>↵</kbd>'; $('b-start').disabled = rated && !ratedLeft();
+  $('b-start').innerHTML = (rated ? 'commit and start' : 'start') + '<kbd>↵</kbd>'; $('b-start').disabled = rated && (Account.local() ? !ratedLeft() : /no rated attempts left/.test(rt[0]));
   $('tag').textContent = cfg.mode; $('num').textContent = ''; $('prog').style.width = '0'; $('cite').innerHTML = ''; $('msg').textContent = '';
   $('b-start').focus({preventScroll: true});
 }
@@ -1765,6 +1776,88 @@ $('g-field').addEventListener('change', e => { const v = e.target.value; guardLe
 // a changed filter needs a fresh random pool (already-drawn items may not match it)
 function resetPool(){ pool = []; poolOrder = [...Array(man.shards).keys()].sort(() => Math.random() - .5) }
 
+// ---------------------------------------------------------------- accounts and the TCR gate (acct-1)
+/* Anything that can change the TeX Competitive Rating needs a signed-in account with a verified email address, and
+ * the server decides: rated survival runs on the game server (server/supabase), the page only shows it. Without a
+ * backend, or when it cannot be reached, those modes stay closed (fail closed); Learn and every unrated mode work
+ * without an account. The rated engine that runs in this browser (below) is kept only for automated tests and as the
+ * reference the server's code is shared with; the site never enables it (account.js localRatedForTests). */
+const rankedKind = fmt => fmt === 'contest' ? 'ranked_contest' : 'ranked_timed';
+const rankedOK = fmt => Account.canRate(rankedKind(fmt));
+function rankedGate(fmt, intent){ cfgPanel(false); AcctUI.gate(rankedKind(fmt), {mode: 'multi', ...intent}) }
+const srvRated = () => !Account.local() && Account.canRate('survival');
+AcctUI.init({
+  setView, esc,
+  back(v){ if (v === 'gate' && AcctUI.gateOpen) return setView('gate'); enterMode() },
+  resume(x){
+    // verified: straight back to what the gate interrupted, with the same settings (a rated run still needs its explicit commit)
+    if (x.mode === 'survival'){ cfg.mode = 'survival'; cfg.sfmt = 'rated'; store.cfg3 = cfg; save(); paintAll(); return enterMode() }
+    if (x.mode === 'multi'){ cfg.mode = 'multi'; store.cfg3 = cfg; save(); paintAll(); enterMode();
+      if (x.create){ Object.assign(NC, x.create); cfgPanel(true) } else if (x.join) joinRoom(x.join); return }
+    enterMode();
+  },
+  unrated(x){
+    // an explicit choice: the unrated version of the same activity, never a silent switch
+    if (x.mode === 'survival'){ cfg.sfmt = 'standard'; store.cfg3 = cfg; save(); paintAll(); enterMode(); return note('casual survival: no rating') }
+    if (x.mode === 'multi'){ enterMode(); if (x.create){ Object.assign(NC, x.create, {rules: 'casual'}); cfgPanel(true) } else if (x.join) mpMsg('that room is ranked: it needs a verified account. Casual rooms are open to everyone.'); return }
+    enterMode();
+  },
+  local(){ try { const d = ratedDoc(); return {runs: (d.rated.attempts || []).filter(a => a.state === 'completed' || a.state === 'abandoned').length, tcr: d.tcr?.tcr ?? null} } catch { return null } },
+  learning(){ try { const M = Tutor.model(store), st = window.Lesson && Lesson.stageOf ? Lesson.stageOf(M) : 0; return {stage: st ? Lesson.STAGES[st - 1].name : '', text: st ? `Learn: ${Lesson.STAGES[st - 1].name} reached (in this browser${Account.state().me?.settings?.sync_learning ? ', synced to your account' : ''}).` : 'Learn: no stage shown yet.'} } catch { return null } }
+});
+// server-run rated survival: the server picks each expression, times it by its own clock and checks the answer
+const SRV = {a: null, q: Promise.resolve(), k: -1, res: null, diverged: 0};
+const srvQ = fn => (SRV.q = SRV.q.then(fn, fn));
+async function srvStart(){
+  const r = await Account.call('rated_start');
+  if (r.status !== 200){
+    const t = {daily_limit: `no rated attempts left today · the next one is available at ${resetTime()}`, attempt_running: 'a rated attempt is still open (another tab, or a page closed during a run); it ends by itself within 2 minutes',
+      username_needed: 'choose a username first (account, top right)', not_verified: 'verify your email address first', rate_limited: 'too many requests; wait a moment'}[r.body.error];
+    showConfig(); sticky(t || 'the game server did not answer: rated play is closed for now, casual survival is open'); return;
+  }
+  SRV.a = r.body.attempt; SRV.k = -1; SRV.res = null; SRV.diverged = 0; SRV.q = Promise.resolve();
+  await startRound({rated: {id: SRV.a, srv: true}});
+}
+async function srvNext(){
+  await SRV.q;
+  if (!SRV.a) return null;
+  const r = await Account.call('rated_next', {attempt: SRV.a});
+  if (r.status !== 200) return null;
+  SRV.k = r.body.k;
+  return {e: r.body.src, p: ['', 'rated expression: chosen by the game server', '', '', ''], T: r.body.t, k: 6, id: 'srv-' + r.body.k, sid: null, lic: null, h: 'srv', q: false, srv: true, limMs: r.body.limit_ms};
+}
+function srvObs(o){
+  const id = SRV.a, k = SRV.k, src = $('inp').value;
+  srvQ(async () => {
+    if (!id) return;
+    let r = o.kind === 'solved' ? await Account.call('rated_answer', {attempt: id, k, src}) : await Account.call(o.kind === 'timeout' ? 'rated_timeout' : 'rated_skip', {attempt: id, k});
+    // the page's clock can run slightly ahead of the server's: a timeout claimed early is retried once the server's limit has passed
+    for (let i = 0; i < 3 && r.status === 200 && r.body.early; i++){ await new Promise(f => setTimeout(f, 1200)); r = await Account.call('rated_timeout', {attempt: id, k}) }
+    if (r.status === 200 && r.body.settled === false && o.kind === 'solved'){ SRV.diverged++; r = await Account.call('rated_skip', {attempt: id, k}) }   // the server did not accept the form: counted as a miss
+    if (r.status !== 200){ SRV.res = {error: r.body.error || 'unavailable'}; return }
+    if (r.body.kind && r.body.kind !== (o.kind === 'solved' ? 'solved' : o.kind)) note(`the server counted this one as ${r.body.kind === 'timeout' ? 'out of time' : r.body.kind}`);
+    if (round?.sv && typeof r.body.miss === 'number') round.sv.miss = r.body.miss;
+    if (r.body.result) SRV.res = r.body.result;
+  });
+}
+function srvFinish(end){
+  const id = SRV.a; SRV.a = null; if (!id) return Promise.resolve(null);
+  return srvQ(async () => {
+    if (SRV.res && (SRV.res.applied !== undefined || SRV.res.already)) return;
+    const r = await Account.call('rated_finish', {attempt: id, end: end === 'abandoned' ? 'abandoned' : 'ended'}, {keepalive: end === 'abandoned'});
+    SRV.res = r.status === 200 ? r.body.result : {error: r.body.error || 'unavailable'};
+  }).then(() => { Account.init().catch(() => {}); return SRV.res });
+}
+function showSrvLine(res){
+  if (!$('over').classList.contains('show')) return;
+  const el = $('r-tcr');
+  el.textContent = !res || res.error ? 'the game server did not confirm this run yet; it is finalized on the server and appears in your rating history'
+    : res.est ? `official TCR ${res.after && res.after.status !== 'unrated' ? Math.round(res.after.tcr) + (res.after.status === 'provisional' ? ' (provisional)' : '') : 'unrated (it also needs ranked matches)'} · survival skill ${Math.round(res.after.S)} (${signed(res.after.S - res.before.S)}) · computed and stored by the game server${SRV.diverged ? ` · ${SRV.diverged} answer${SRV.diverged === 1 ? '' : 's'} not accepted by the server` : ''}`
+    : 'rated attempt recorded by the server · no rating changed';
+  el.hidden = false;
+}
+addEventListener('pagehide', () => { if (SRV.a) Account.call('rated_finish', {attempt: SRV.a, end: 'abandoned'}, {keepalive: true}) });
+
 // ---------------------------------------------------------------- rated survival + TCR (rated.js, tcr.js)
 /* A rated attempt is committed before its first expression is visible and is consumed from that moment. Its sequence
  * is fixed at commit (stratified by difficulty, seeded by the attempt id). Every finished expression is written to the
@@ -1785,6 +1878,7 @@ function mNow(){ if (!RT.doc || !window.Glicko2) return null; const c = RT.cur()
 const tcrNow = (now = Date.now()) => TCR.composite(ratedDoc().tcr || TCR.fresh(), mNow(), now);
 async function ratedStart(){
   if (RS.busy || G.state !== 'CONFIGURATION') return; RS.busy = true;
+  if (!Account.local()){ try { if (Account.canRate('survival')) await srvStart(); else showConfig() } finally { RS.busy = false } return }
   try {
     await ratedReap();
     const now = Date.now();
@@ -1803,6 +1897,7 @@ async function ratedStart(){
   } finally { RS.busy = false }
 }
 async function ratedPrepare(a, tok){
+  if (a.srv){ nextItem = srvNext; return true }
   try {
     if (RS.failLoad) throw new Error('test: bank unavailable');
     const seen = new Set(ratedDoc().rated.seen || []), r = Rated.rng(Rated.hash32(a.id)), order = [...Array(man.shards).keys()];
@@ -1824,8 +1919,9 @@ async function ratedPrepare(a, tok){
     return false;
   }
 }
-function ratedActive(){ const id = RS.a?.id; if (id) rtx(d => { const x = d.rated.attempts.find(y => y.id === id); if (!x || !Rated.transition(x, 'active', Date.now())) return false }) }
+function ratedActive(){ if (SRV.a) return; const id = RS.a?.id; if (id) rtx(d => { const x = d.rated.attempts.find(y => y.id === id); if (!x || !Rated.transition(x, 'active', Date.now())) return false }) }
 function ratedObs(o){
+  if (SRV.a) return srvObs(o);
   const id = RS.a?.id; if (!id) return;
   const c = {T: o.T, ms: o.ms, kind: o.kind === 'solved' ? 'solved' : o.kind === 'skipped' ? 'skipped' : 'timeout', lim: o.lim, sid: o.sid || String(o.eid)};
   rtx(d => { const x = d.rated.attempts.find(y => y.id === id); if (!x || !Rated.LIVE(x.state)) return false;
@@ -1856,6 +1952,7 @@ function finalizeIn(d, id, end, cause, m, now){
   return {a: x, est: r.est, before: r.before, after: r.after, applied: r.applied};
 }
 function ratedFinish(end, cause){
+  if (SRV.a) return srvFinish(end === 'abandoned' ? 'abandoned' : 'ended').then(r => ({srv: true, res: r}));
   const a = RS.a; if (!a) return Promise.resolve(null);
   RS.a = null; ratedBeat(false);
   const m = mNow();
@@ -1886,6 +1983,7 @@ function tcrText(after, before){
   return `tcr ${Math.round(after.tcr)}${before && before.status !== 'unrated' ? ` (${signed(after.tcr - before.tcr)})` : ''}${after.status === 'provisional' ? ' · provisional' : ''}`;
 }
 function showTcrLine(r){
+  if (r && r.srv) return showSrvLine(r.res);
   if (!r || !$('over').classList.contains('show')) return;
   const el = $('r-tcr');
   if (!r.est){ el.textContent = 'rated attempt recorded · it ended before the first expression, so no rating changed'; el.hidden = false; return }
@@ -1898,6 +1996,10 @@ function tcrMp(match, mBefore, mAfter){
   return rtx(d => { d.tcr = d.tcr || TCR.fresh(); const r = TCR.apply(d.tcr, {id: 'mp:' + match, at: now, kind: 'mp', mBefore, m: mAfter, versions: {scoring: SCORING_VERSION}}); if (!r.applied) return false; d.tcr = r.st; return r });
 }
 function ratedConfigText(){
+  if (!Account.local()){ const me = Account.state().me || {}, per = me.perDay || CONFIG.rated.perDay, left = Math.max(0, per - (me.attempts_today || 0));
+    if (!left) return [`rated survival · no rated attempts left today (${per} per day)`, `the next one is available at ${resetTime()} · casual survival is always open`];
+    return [`rated survival · ${me.username || ''} · standard limits · no hints · no pasting · the game server chooses, times and checks every expression · ${left} of ${per} rated attempts left today`,
+      `starting commits an attempt: leaving, restarting or closing the page counts as a finished run · official TCR · resets at ${resetTime()}`] }
   const left = ratedLeft(), per = CONFIG.rated.perDay, at = resetTime();
   if (!left) return [`rated survival · no rated attempts left today (${per} per day)`, `the next one is available at ${at} · casual survival is always open`];
   return [`rated survival · standard limits · no hints · no pasting · equations chosen for you · ${left} of ${per} rated attempts left today`,
@@ -2010,7 +2112,7 @@ function openLesson(){
   if (G.inRun()) G.dispatch('abandon');
   exitHintMode(false); $('over').classList.remove('show');
   setView('lesson');
-  LessonUI.open({store, save, check: lessonCheck, key: s => { const c = canonOf(s); return c.ok ? c.key : null }, fieldOk: p => !fieldRe || fieldRe.test(p), cite: lessonCite});
+  LessonUI.open({store, save, check: lessonCheck, key: s => { const c = canonOf(s); return c.ok ? c.key : null }, fieldOk: p => !fieldRe || fieldRe.test(p), fieldName: () => cfg.field, cite: lessonCite});
 }
 
 // ---------------------------------------------------------------- wide equations: scroll indicator
@@ -2042,8 +2144,9 @@ async function boot(){
     $('bank').textContent = `equation bank: ${man.count.toLocaleString()} equations from ${man.papers.toLocaleString()} arXiv papers`;
     poolOrder = [...Array(man.shards).keys()].sort(() => Math.random() - .5);
     const link = readHash(); paintAll(); lbInit();
-    ratedReap().then(r => { if (r.length) sticky('an unfinished rated attempt was recorded as abandoned') }).catch(() => {});
-    RS.reapT = setInterval(() => ratedReap().catch(() => {}), 5000);
+    Account.init().then(() => { AcctUI.control(); if (G.state === 'CONFIGURATION' && cfg.mode === 'survival' && cfg.sfmt === 'rated' || AcctUI.gateOpen && Account.canRate(AcctUI.gateKind())) showConfig() }).catch(() => {});
+    if (Account.local()){ ratedReap().then(r => { if (r.length) sticky('an unfinished rated attempt was recorded as abandoned') }).catch(() => {});
+      RS.reapT = setInterval(() => ratedReap().catch(() => {}), 5000) }
     const saved = ss.get('ltx-mp');
     if (saved && Date.now() - saved.at < 30 * 60e3 && saved.code){                     // reconnect after a reload
       cfg.mode = 'multi'; paintAll(); G.dispatch('reconnect');

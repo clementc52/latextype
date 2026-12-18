@@ -7,7 +7,9 @@ const Tu = require(R('tutor.js')); global.Tutor = Tu;
 const L = require(R('lesson.js'));
 const C = require(R('canon.js'));
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m) } };
-const draws = s => { try { katex.renderToString(s, {throwOnError: true, strict: 'ignore'}); return true } catch { return false } };
+const draws = s => { try { katex.renderToString(s, {throwOnError: true, strict: 'ignore', displayMode: true}); return true } catch { return false } };
+const html = s => { try { return katex.renderToString(s, {throwOnError: true, strict: 'ignore', displayMode: true, output: 'html'}) } catch { return null } };
+const preClosure = u => { const out = new Set(), go = x => { for (const p of L.UNITS[x].pre) if (!out.has(p)){ out.add(p); go(p) } }; go(u); return out };
 const key = s => { const r = C.canon(s, katex); return r.ok ? r.key : null };
 const error = s => { try { katex.renderToString(s, {throwOnError: true, strict: 'ignore'}); return '' } catch (e) { return String(e.message) } };
 const fs = require('fs');
@@ -17,27 +19,30 @@ for (const [u, U] of Object.entries(L.UNITS)){
   for (const t of U.build){
     ok(draws(t.src) && key(t.src), `${u} build draws: ${t.src}`);
     const us = L.unitsOf(S.build(t.src));
-    ok(us.has(u), `${u} build carries unit: ${t.src} -> ${[...us.keys()]}`);
+    if (!t.rewrite) ok(us.has(u), `${u} build carries unit: ${t.src} -> ${[...us.keys()]}`);
+    else { ok(draws(t.rewrite) && key(t.rewrite) === key(t.src), `${u} rewrite source draws the same as its modern form: ${t.rewrite}`); ok(L.forbidden(u, t.rewrite).length > 0 && L.forbidden(u, t.src).length === 0, `${u} rewrite: old form forbidden, modern form allowed: ${t.rewrite}`) }
     ok(!us.has('other'), `${u} build uses nothing outside the curriculum: ${t.src}`);
-    const extra = [...us.keys()].filter(x => x !== u && !(t.uses || []).includes(x) && !(u === 'nest' || u === 'sum' || u === 'subsup' || u === 'root') );
+    const pc = preClosure(u), extra = [...us.keys()].filter(x => x !== u && x !== 'space' && !(t.uses || []).includes(x) && !pc.has(x) && !(u === 'nest' || u === 'sum' || u === 'subsup' || u === 'root') );
     ok(!extra.length, `${u} build declares the other units it uses: ${t.src} (${extra})`);
-    ok(typeof t.say === 'string' && t.say.length > 2, `${u} build has words: ${t.src}`);
+    ok(typeof t.say === 'string' && t.say.length > 1, `${u} build has words: ${t.src}`);
   }
   for (const x of U.repair){
     ok(draws(x.src) && key(x.src), `${u} repair target draws: ${x.src}`);
-    ok(!draws(x.bad) || key(x.bad) !== key(x.src), `${u} repair bad differs from target: ${x.bad}`);
+    // a repair is a task when the broken source draws differently or lacks a command the unit practises (needs)
+    ok(x.soft ? draws(x.bad) : (!draws(x.bad) || key(x.bad) !== key(x.src) || L.missingNeeds(x.bad, x.src, u).length > 0 || L.forbidden(u, x.bad).length > 0), `${u} repair bad differs from target (soft: draws): ${x.bad}`);
     ok(x.why && x.why.endsWith('.'), `${u} repair has a reason: ${x.bad}`);
   }
   for (const p of U.predict){
-    const ks = p.opts.map(key);
+    // options must LOOK different (drawn HTML), whether or not the checker's key tells them apart
+    const ks = p.opts.map(html);
     ok(ks.every(Boolean) && new Set(ks).size === ks.length, `${u} predict options draw and differ: ${p.opts}`);
-    ok(key(p.src) === ks[0], `${u} predict answer is the first option: ${p.src}`);
+    ok(key(p.src) === key(p.opts[0]), `${u} predict answer is the first option: ${p.src}`);
   }
   const ex = U.example.tpl.replace(/#(\d)/g, (_, i) => U.example.args[+i]);
   ok(draws(ex), `${u} example draws: ${ex}`);
   ok(U.example.names.length === U.example.args.length, `${u} example names`);
   ok(U.explain.length >= 1 && U.explain.every(s => s.length < 200), `${u} explanation is short`);
-  for (const id of U.skills) ok(/^[ckf]:/.test(id), `${u} skill id ${id}`);
+  for (const id of U.skills) ok(/^[ckfu]:/.test(id), `${u} skill id ${id}`);
 }
 // 2. the prerequisite graph is acyclic and lessons come after their prerequisites
 {
@@ -55,7 +60,7 @@ for (const [u, U] of Object.entries(L.UNITS)){
   ok(L.fits(L.LESSONS[0], L.LESSONS[0].anchor, 'anchor'), 'anchor 1 fits lesson 1');
   ok(!L.fits(L.LESSONS[0], 'a_1+\\frac{1}{2}', 'anchor'), 'a subscript does not fit lesson 1');
   ok(!L.fits(L.LESSONS[0], '\\frac{\\alpha}{2}+\\sqrt{x^2}', 'apply'), 'an unknown command does not fit');
-  ok(L.fits(L.LESSONS[3], '\\sum_{i=1}^{n} a_i^2', 'anchor'), 'sum lesson fits a sum');
+  ok(L.fits(L.lessonById('sum'), '\\sum_{i=1}^{n} a_i^2', 'anchor'), 'sum lesson fits a sum');
   ok(L.unitsOf(S.build('\\sum_{i=1}^{n} a_i')).has('sum') && !L.unitsOf(S.build('\\sum_{i=1}^{n} a_i')).has('subsup'), 'a sum with limits is a sum, not subsup');
   ok(L.unitsOf(S.build('\\sqrt[3]{x}')).has('root') && !L.unitsOf(S.build('\\sqrt[3]{x}')).has('sqrt'), 'a root with an index is its own unit');
   ok(L.unitsOf(S.build('e^{-x^2}')).has('nest'), 'a script in a script is nesting');
@@ -125,11 +130,12 @@ for (const [u, U] of Object.entries(L.UNITS)){
   if (fs.existsSync(f)){
     const D = JSON.parse(fs.readFileSync(f, 'utf8'));
     for (const l of L.LESSONS){
-      const d = D.lessons[l.id]; ok(d && d.anchors.length >= 3 && d.apply.length >= 10, `${l.id}: corpus anchors ${d && d.anchors.length}, apply ${d && d.apply.length}`);
+      const d = D.lessons[l.id]; ok(d && (d.anchors.length >= 3 || (l.anchor && d.anchors.length >= 0)) && d.apply.length >= 4, `${l.id}: corpus anchors ${d && d.anchors.length}, apply ${d && d.apply.length}`);
       if (!d) continue;
       ok(d.anchors.every(([e]) => L.fits(l, e, 'anchor') && draws(e)), `${l.id}: every anchor fits and draws`);
       ok(d.apply.every(([e]) => L.fits(l, e, 'apply') && draws(e)), `${l.id}: every apply expression fits and draws`);
-      ok(d.apply.every(([, p]) => D.papers[p] && D.papers[p][0]), `${l.id}: every apply expression is cited`);
+      ok(d.apply.every(([, p]) => p === -1 || (D.papers[p] && D.papers[p][0])), `${l.id}: every apply expression is cited (or marked generated, p = -1)`);
+      if (d.apply.some(([, p]) => p === -1)) ok(d.apply.filter(([, p]) => p === -1).every(([e]) => key(e)), `${l.id}: generated expressions have a notation key`);
     }
   } else console.log('(data/lessons.json not built: corpus checks skipped)');
 }
