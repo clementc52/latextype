@@ -68,8 +68,7 @@
     head(l.title, l.units, 1); $('ls-prog').innerHTML = ''; $('ls-pills').innerHTML = ''; $('ls-cite').textContent = '';
     $('ls-eq').innerHTML = kx(l.anchor) || ''; $('ls-teach').innerHTML = '';
     $('ls-task').innerHTML = `<div class="lk-kind">before we start</div><p>Have you written LaTeX before?</p>
-      <div class="lk-opts" role="group" aria-label="experience"><button data-ask="new">1 · I am new to it</button><button data-ask="some">2 · I know some</button><button data-ask="place">3 · place me (short test)</button></div>
-      <p class="k">New: each construction is explained and practised. Some: you first show what you know, and only what you do not know is taught. Place me: a few expressions from memory, starting at the second of six stages, so the course starts where you are. Nothing is required: you can open any lesson from the curriculum.</p>`;
+      <div class="lk-opts" role="group" aria-label="experience"><button data-ask="new">1 · I am new to it</button><button data-ask="some">2 · I know some</button><button data-ask="place">3 · place me (short test)</button></div>`;
     $('ls-panel').classList.add('solo');
     $('ls-task').querySelector('button').focus();
   }
@@ -273,7 +272,7 @@
     const roles = rolesHere(c);
     let h = `<div class="lt-h"><h3>${esc(Un.name)}</h3><button class="linkbtn" data-act="expl" aria-expanded="${open}">${open ? 'hide explanation' : recall ? 'show explanation (counts as a hint)' : 'show explanation'}<kbd>alt e</kbd></button></div>`;
     if (!open){
-      h += recall ? '<p class="k">Explanation hidden: write it from memory. Ask for a hint if you need one.</p>' : '<p class="k">Explanation hidden.</p>';
+      h += '';
       $('ls-teach').innerHTML = h; return;
     }
     h += Un.explain.map(s => `<p>${code(s)}</p>`).join('');
@@ -373,26 +372,31 @@
     // the exercise practises its unit's commands: an answer that draws the same without them (\\left( vs (, \\cfrac vs
     // \\frac) is not accepted here; a rewrite task refuses plain TeX commands. Whole and unfamiliar expressions accept any
     // source that draws the same.
-    let why = '';
+    // an answer that draws the same is right. A rewrite task still asks for the modern command (no try used); a missing
+    // taught command only earns a short note.
+    let note = '';
     if (st === 'accept' && t.unit && t.type !== 'predict'){
-      const miss = L().missingNeeds(v, t.target, t.unit), bad = L().forbidden(t.unit, v);
-      if (bad.length) why = `It draws the same, but ${bad.map(c => '\\' + c).join(', ')} is plain TeX. Write it with the modern command.`;
-      else if (miss.length) why = `It draws the same, but this exercise practises ${miss.map(c => '\\' + c).join(', ')}: use it.`;
+      const bad = L().forbidden(t.unit, v);
+      if (bad.length){ fb(t, esc(`Same drawing, but ${bad.map(c => '\\' + c).join(', ')} is plain TeX. Use the modern command.`), 'bad'); return }
+      const miss = L().missingNeeds(v, t.target, t.unit), cmds = miss.map(c => '\\' + c).join(', ');
+      // the checker ignores size and style (\\cfrac, \\left(): when the drawing really differs, ask again without using a try
+      if (miss.length && kx(v) !== kx(t.target)){ fb(t, esc(`Close. This one practises ${cmds}.`), 'bad'); return }
+      if (miss.length) note = ` This lesson's command: ${cmds}.`;
     }
     t.tries++;
-    const ok = st === 'accept' && !why;
+    const ok = st === 'accept';
     t.ms = now() - (t.shown || now());
     if (!t.recorded) record(t, ok);
     if (ok){
       t.done = true;
-      fb(t, t.pasted ? 'Right. (Pasted, so this one does not count.)' : t.revealed ? 'Right. (The answer was shown, so this one does not count.)' : t.tries === 1 ? (t.hints >= 2 ? 'Right, with help.' : 'Right.') : 'Right now.', 'good');
+      fb(t, (t.pasted ? 'Right. (Pasted: not counted.)' : t.revealed ? 'Right. (Answer was shown: not counted.)' : t.tries === 1 ? (t.hints >= 2 ? 'Right, with help.' : 'Right.') : 'Right now.') + esc(note), 'good');
       if (t.type === 'whole' || t.type === 'apply') inkWhole(t, v, true);
       if (t.placement) return placementAfter(t, true);
       $('ls-panel').classList.add('ok');
       clearTimeout(U.advT); U.advT = setTimeout(() => { $('ls-panel').classList.remove('ok'); advance() }, reduced() ? 250 : 700);
       progress();
     } else {
-      fb(t, esc(why || L().diagnose(v, t.target, tools())), 'bad');
+      fb(t, esc(L().diagnose(v, t.target, tools())), 'bad');
       if (t.type === 'whole' || t.type === 'apply') inkWhole(t, v, false);
       if (t.placement) return placementAfter(t, false);
       const c = chunkOf();
@@ -406,8 +410,9 @@
     const v = inp.value; if (!v.trim()) return fb(t, 'Type the LaTeX first.');
     U.busy = true; let st; try { st = await U.ctx.check(v, t.target) } catch { st = 'reject' } finally { U.busy = false }
     if (st === 'incomplete'){ fb(t, esc(L().diagnose(v, t.target, tools())), 'bad'); return }
+    if (st === 'ambiguous'){ fb(t, 'Could not confirm this spelling. Try the usual form.', 'bad'); return }
     t.tries++; t.ms = now() - t.shown;
-    placementAfter(t, st === 'accept' && !L().missingNeeds(v, t.target, t.unit).length);
+    placementAfter(t, st === 'accept', v);
   }
   function tools(){ return {key: U.ctx.key, draws: s => !!kx(s), error: kerr} }
   function fb(t, html, cls){ t.fb = html ? `<span class="${cls || ''}">${html}</span>` : ''; const el = $('lk-fb'); if (el) el.innerHTML = t.fb }
@@ -551,13 +556,12 @@
     // what comes back when (the memory model's schedule for this lesson's skills)
     const ids = new Set(R.chunks.flatMap(c => L().unitSkills(c.unit))), due = [];
     for (const id of ids){ const r = U.M.sk[id]; if (r && r.fs) due.push(r.fs.due) }
-    if (due.length){ const d = Math.min(...due) - now(); h += `<p class="k">These constructions come back for review ${d < 864e5 ? 'later today' : 'in ' + Math.round(d / 864e5) + ' day' + (Math.round(d / 864e5) === 1 ? '' : 's')}. A construction counts as mastered only when it is written from memory and in an unfamiliar expression; skipped, shown and helped steps do not count.</p>` }
+    if (due.length){ const d = Math.min(...due) - now(); h += `<p class="k">These constructions come back for review ${d < 864e5 ? 'later today' : 'in ' + Math.round(d / 864e5) + ' day' + (Math.round(d / 864e5) === 1 ? '' : 's')}.</p>` }
     const rec = L().recommend(U.M, now(), {field: fieldOfResearch}), nx = rec[0];
     U.next = nx; U.recs = rec.slice(1, 3);
     const label = x => x.kind === 'review' ? 'review' : x.kind === 'practice' ? 'free practice' : x.why === 'weak' ? 'practise ' + L().UNITS[x.units[0]].name.toLowerCase() : x.lesson.title;
-    const whyText = {'review due': 'the memory model says these are due', weak: 'recent mistakes', next: 'the next lesson in the curriculum', check: 'a quick check: you may know these already', transfer: 'combine what you know on research expressions', uncertain: 'not enough evidence yet', 'all learned': ''};
     h += `<div class="lk-act"><button data-act="nextlesson" class="on">next: ${esc(label(nx))}<kbd>↵</kbd></button><button data-act="again">this lesson again, new expression</button><button class="linkbtn" data-act="map">curriculum</button></div>`;
-    h += `<p class="k">Why: ${esc(whyText[nx.why] || nx.why)}.${U.recs.length ? ' Also suggested: ' + U.recs.map((x, i) => `<button class="linkbtn" data-rec="${i}">${esc(label(x))}</button>`).join(' · ') : ''}</p>`;
+    h += `<p class="k">${U.recs.length ? 'also: ' + U.recs.map((x, i) => `<button class="linkbtn" data-rec="${i}">${esc(label(x))}</button>`).join(' · ') : ''}</p>`;
     $('ls-task').innerHTML = h;
     $('ls-task').querySelector('[data-act=nextlesson]').focus({preventScroll: true});
   }
@@ -610,7 +614,7 @@
     const c = U.cov.counts;
     return `<div class="rf-top"><input id="rf-q" type="search" placeholder="search: name, meaning or symbol (arrow, \\\\to, ≤, matrix …)" aria-label="search commands" autocomplete="off" spellcheck="false" value="${esc(U.rq || '')}">
       <label class="k"><input type="checkbox" id="rf-all" ${U.rall ? 'checked' : ''}> also commands not taught</label></div>
-      <p class="k">${c.renderable} commands draw in this game; ${c.teachable} are taught in the curriculum; together they cover ${Math.round(c.corpus_share_teachable * 1000) / 10}% of the command uses in the research corpus. Not every LaTeX command is supported: see “also commands not taught” for what is excluded and why.</p>
+      <p class="k">${c.renderable} commands draw · ${c.teachable} taught · ${Math.round(c.corpus_share_teachable * 1000) / 10}% of corpus command uses covered.</p>
       <div id="rf-list" class="rf-list" role="list"></div>`;
   }
   async function loadCov(){ try { U.cov = await (await fetch('data/coverage.json')).json() } catch { U.cov = {counts: {renderable: 0, teachable: 0, corpus_share_teachable: 0}, rows: []} } if (!$('ls-map').hidden && U.tab === 'reference') mapPaint() }
@@ -653,11 +657,11 @@
       <tr><th>hints per task</th><td>${tr(m.hints.early, m.hints.recent, '', (b, a) => b < a)}</td></tr>
       <tr><th>largest expression written unaided (structure size)</th><td>${tr(m.complexity.early, m.complexity.recent, '', (b, a) => b > a)}</td></tr>
       <tr><th>seconds per character, right answers only</th><td>${tr(m.speed.early, m.speed.recent, ' s', (b, a) => b < a)}${m.speed.n ? ` · fluent: ${m.speed.fluent} of ${m.speed.n}` : ''}</td></tr></tbody></table>`;
-    h += `<p class="k">These come from your own attempts in this browser. Completed exercises are not counted as learning: only answers written from memory, on unseen expressions, and after a delay. Fluent means right on the first try, unaided, in under ${L().FLUENT.base / 1000} s + ${L().FLUENT.perChar / 1000} s per character.</p>`;
+    h += `<p class="k">Fluent: right on the first try, unaided, in under ${L().FLUENT.base / 1000} s + ${L().FLUENT.perChar / 1000} s per character.</p>`;
     const rows = L().ORDER.map(u => [u, L().ladderOf(M, u)]).filter(([, lv]) => lv >= 0);
     if (rows.length){
       h += `<table class="lm-tab lm-lad"><thead><tr><th>unit</th>${L().LADDER.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(([u, lv]) => `<tr><th>${esc(L().UNITS[u].name.toLowerCase())}</th>${L().LADDER.map((x, i) => `<td>${i <= lv ? '■' : '·'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-      h += '<p class="k">■ highest level shown so far for each unit (levels below it are marked too).</p>';
+      h += '';
     }
     return h;
   }
@@ -674,32 +678,40 @@
     const R = U.R, P = R.P, t = P.items[P.k];
     $('ls-num').textContent = 'placement'; $('ls-name').textContent = 'Where to start'; $('ls-skills').textContent = `stage ${P.stage} of 6: ${L().STAGES[P.stage - 1].name.toLowerCase()}`;
     $('ls-count').textContent = ''; $('ls-prog').innerHTML = L().STAGES.map(s => `<i class="${s.n <= P.passed ? 'd' : ''}${s.n === P.stage ? ' on' : ''}" title="${esc(s.name)}"></i>`).join('');
-    $('ls-pills').innerHTML = ''; $('ls-cite').innerHTML = '<span class="k">write each one from memory; skip any you do not know (a skip counts as not known)</span>';
+    $('ls-pills').innerHTML = ''; $('ls-cite').innerHTML = '';
     $('ls-eq').innerHTML = t ? kx(t.target) || '' : ''; $('ls-eq').dataset.src = '';
     $('ls-panel').classList.add('solo'); $('ls-teach').innerHTML = '';
     if (!t) return placementEnd();
-    $('ls-task').innerHTML = `<div class="lk-kind">placement · ${esc(L().STAGES[P.stage - 1].name.toLowerCase())}</div><p class="lk-say">Write <b>${esc(t.say)}</b> (drawn above).</p>
-      <textarea id="lk-in" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="your LaTeX" placeholder="type LaTeX"></textarea><div class="lk-prev"><span class="k">your drawing</span><span id="lk-pv"></span></div>
-      <div class="lk-fb" id="lk-fb" role="status" aria-live="polite"></div><div class="lk-act"><button data-act="check" class="on">check<kbd>↵</kbd></button><span class="sp"></span><button class="linkbtn" data-act="skip">I don't know this</button><button class="linkbtn" data-act="placeend">stop here</button></div>`;
+    $('ls-task').innerHTML = `<div class="lk-kind">placement · ${esc(L().STAGES[P.stage - 1].name.toLowerCase())}</div><textarea id="lk-in" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="your LaTeX" placeholder="type LaTeX"></textarea><div class="lk-prev"><span class="k">your drawing</span><span id="lk-pv"></span></div>
+      <div class="lk-fb" id="lk-fb" role="status" aria-live="polite"></div><div class="lk-act"><button data-act="check" class="on">check<kbd>↵</kbd></button><span class="sp"></span><button class="linkbtn" data-act="skip">skip</button><button class="linkbtn" data-act="placeend">stop here</button></div>`;
     t.shown = now(); $('lk-in').focus({preventScroll: true});
   }
-  function placementAfter(t, ok){
+  function placementAfter(t, ok, v){
     const P = U.R.P; t.done = true; if (!t.recorded) record(t, ok);
     ok ? P.right++ : P.wrong++; P.k++;
-    fb(t, ok ? 'Right.' : 'Not this one: noted.', ok ? 'good' : 'bad');
     const nx = L().placementNext(P);
-    clearTimeout(U.advT); U.advT = setTimeout(() => {
+    const go = () => {
       if (nx === 'up'){ P.passed = Math.max(P.passed, P.stage); if (P.stage >= 6 || P.down) return placementEnd(); P.stage++; placementStage() }
       else if (nx === 'stop'){ if (P.stage === 2 && !P.passed && !P.down){ P.down = true; P.stage = 1; placementStage() } else return placementEnd() }
       else if (P.k >= P.items.length){ return placementEnd() }
       placementPaint();
-    }, reduced() ? 200 : 600);
+    };
+    clearTimeout(U.advT);
+    if (ok){ fb(t, 'Right.', 'good'); U.advT = setTimeout(go, reduced() ? 200 : 600); return }
+    if (v === undefined) return go();   // skipped: straight on
+    // a miss always shows the expected source, and waits: the learner sees why before moving on
+    const why = v ? L().diagnose(v, t.target, tools()) : '';
+    fb(t, `${why ? esc(why) + ' ' : ''}Expected <code>${esc(t.target)}</code>.`, 'bad');
+    U.placeGo = go;
+    const a = $('ls-task').querySelector('.lk-act'); if (a) a.innerHTML = '<button data-act="placenext" class="on">next<kbd>↵</kbd></button>';
+    const inp = $('lk-in'); if (inp) inp.readOnly = true;
+    a?.querySelector('button')?.focus({preventScroll: true});
   }
   function placementEnd(){
     const P = U.R.P; L().placeUpTo(U.M, P.passed); U.M.asked = true; U.ctx.save();
     const nx = L().nextLesson(U.M, now(), {scored: true}); U.next = nx; U.R.phase = 'end';
     $('ls-eq').innerHTML = ''; $('ls-prog').innerHTML = '';
-    $('ls-task').innerHTML = `<div class="lk-kind">placement done</div><p>${P.passed ? `You showed the skills of <b>${esc(L().STAGES[P.passed - 1].name)}</b>${P.passed > 1 ? ' and the stages before it' : ''}. Those lessons start with a quick check instead of teaching; nothing is marked as known until you show it in a lesson.` : 'We start at the beginning. Every construction is explained and practised.'}</p>
+    $('ls-task').innerHTML = `<div class="lk-kind">placement done</div><p>${P.passed ? `Placed at <b>${esc(L().STAGES[P.passed - 1].name)}</b>.` : 'Starting from the beginning.'}</p>
       <div class="lk-act"><button data-act="nextlesson" class="on">start: ${esc(nx.lesson.title)}<kbd>↵</kbd></button><button class="linkbtn" data-act="map">curriculum</button></div>`;
     $('ls-task').querySelector('button').focus({preventScroll: true});
   }
@@ -724,6 +736,7 @@
     if (a === 'check') return U.R && U.R.kind === 'placement' ? placementCheck() : check();
     if (a === 'placement') return placement();
     if (a === 'placeend') return placementEnd();
+    if (a === 'placenext'){ const g = U.placeGo; U.placeGo = null; if (g) g(); return }
     if (a === 'hint') return hint();
     if (a === 'skip'){ if (U.R && U.R.kind === 'placement'){ const t = U.R.P.items[U.R.P.k]; if (t) return placementAfter(t, false) } return skip() }
     if (a === 'know') return know();
@@ -775,7 +788,7 @@
     const t = curTask();
     if (t && t.type === 'predict' && /^[1-9]$/.test(e.key) && !e.target.matches('input,textarea')){ e.preventDefault(); return choose(+e.key - 1) }
     if (e.key === 'Enter' && !e.shiftKey){
-      if (inTask){ e.preventDefault(); e.stopPropagation(); return U.R.kind === 'placement' ? placementCheck() : check() }
+      if (inTask){ e.preventDefault(); e.stopPropagation(); if (U.placeGo){ const g = U.placeGo; U.placeGo = null; return g() } return U.R.kind === 'placement' ? placementCheck() : check() }
       if (e.target.matches('.lt-ex input')){ e.preventDefault(); return }
       if (U.R.phase === 'end' && !e.target.matches('button')){ e.preventDefault(); return start(U.next || L().nextLesson(U.M, now(), {scored: true})) }
       if (!t && chunkOf() && !e.target.matches('button')){ e.preventDefault(); return goNext() }

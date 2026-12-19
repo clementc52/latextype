@@ -435,7 +435,7 @@
         if (miss){ const w = ROLE_WORD[miss.role] || miss.role; return miss.why === 'missing' ? `The ${w} is missing.` : `The ${w} is not right yet.` }
       }
       const top = T.N[T.root].kids.find(k => M.tS[k] === 0 && T.N[k].k !== 'sep');
-      if (top != null){ const n = T.N[top]; if (n.k === 'cmd' || n.k === 'scr') return `The ${S.kindName(n) === 'scripts' ? 'scripted symbol' : S.kindName(n)} ${S.frag(T, top).length < 16 ? '' : ''}is not there yet.`.replace('  ', ' ') }
+      if (top != null){ const n = T.N[top]; if (n.k === 'cmd' || n.k === 'scr') return `Not there yet: the ${S.kindName(n) === 'scripts' ? 'scripted symbol' : S.kindName(n)}.` }
     } catch {}
     return 'Not yet. Compare your drawing with the target.';
   }
@@ -447,9 +447,13 @@
    * and the checker accepts any source that draws the same: \\left( and ( draw the same structure). forbidden(unit, src):
    * plain TeX commands in an answer to a rewrite task. */
   // spellings of one command (\\le, \\leq) are one need; an alias that belongs to another unit (\\cfrac is not \\frac) is not
-  const needKey = c => unitOfCmd(c) === unitOfCmd(S.canonCmd(c)) ? S.canonCmd(c) : c;
+  // aliases that draw the very same glyph (\\land and \\wedge, \\le and \\leq …) satisfy each other, whichever unit lists them
+  const SAME_GLYPH = new Set(['le', 'ge', 'ne', 'to', 'gets', 'land', 'lor', 'lnot', 'lbrace', 'rbrace', 'lvert', 'rvert', 'lVert', 'rVert', 'textrm', 'textup', 'textnormal', 'mbox', 'hbox']);
+  const needKey = c => SAME_GLYPH.has(c) || unitOfCmd(c) === unitOfCmd(S.canonCmd(c)) ? S.canonCmd(c) : c;
   const STYLE = /\\(displaystyle|textstyle|scriptstyle|scriptscriptstyle|limits|nolimits)(?![a-zA-Z])/g;
-  const rawAll = src => [...rawOf(src), ...[...src.matchAll(STYLE)].map(m => m[1])];
+  // plain-TeX spellings that draw the same as a taught command count as that command (\\over, \\choose, a bare |)
+  const PLAINTEX = [[/\\over(?![a-zA-Z])/, 'frac'], [/\\choose(?![a-zA-Z])/, 'binom'], [/(^|[^\\])\|/, 'vert']];
+  const rawAll = src => [...rawOf(src), ...[...src.matchAll(STYLE)].map(m => m[1]), ...PLAINTEX.filter(([re]) => re.test(src)).map(x => x[1])];
   function needs(target, unit){ return [...new Set(rawAll(target).filter(c => (unitOfCmd(c) || (/^(displaystyle|textstyle|scriptstyle|scriptscriptstyle|limits|nolimits)$/.test(c) ? 'style' : null)) === unit).map(needKey))] }
   function missingNeeds(input, target, unit){ const have = new Set(rawAll(input).map(needKey)); return needs(target, unit).filter(c => !have.has(c)) }
   function forbidden(unit, src){ const F = UNITS[unit] && UNITS[unit].forbid; if (!F) return []; return [...new Set((src.match(/\\[a-zA-Z]+/g) || []).map(c => c.slice(1)).filter(c => F.includes(c)))] }

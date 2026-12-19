@@ -2283,11 +2283,15 @@ function cmdTokens(t){ const out = []; const re = /\\([a-zA-Z]+|[,;!|])/g; let m
  * cross-checked rows only (tools/lesson/build_lessons.js), so both are prepared as cross-checked. */
 const lessonEQ = new Map();
 async function lessonCheck(input, target){
+  input = input.replace(/\\mbox(?=\s*\{)/g, '\\text');   // \mbox{…} draws as \text{…}
   if (input.length > (window.TexCanon?.CANON.maxLen || 1500)) return 'reject';
   if (eqEngine()){
     let T = lessonEQ.get(target);
     if (!T){ T = EQ.prepare({src: target, xc: true, q: false}); if (lessonEQ.size > 400) lessonEQ.clear(); lessonEQ.set(target, T) }
-    return (await EQ.check(input, T)).state;
+    const st = (await EQ.check(input, T)).state;
+    // a source that KaTeX draws exactly as the target (same HTML) is the same answer, whatever the checker's tiers say
+    if ((st === 'reject' || st === 'ambiguous') && kh(input) !== null && kh(input) === kh(target)) return 'accept';
+    return st;
   }
   const a = canonOf(input), b = canonOf(target);
   return !a.ok ? 'incomplete' : a.key === b.key ? 'accept' : 'reject';

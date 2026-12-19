@@ -32,8 +32,10 @@
   const FORBID = /\\(def|gdef|edef|xdef|let|futurelet|newcommand|renewcommand|providecommand|global|long|color|textcolor|colorbox|fcolorbox|phantom|hphantom|vphantom|htmlData|htmlId|htmlClass|htmlStyle|href|url|includegraphics|mathchoice|char|csname)(?![a-zA-Z])/;
   const BIGOP = /^[\u2211\u220f\u2210\u22c0\u22c1\u22c2\u22c3\u2a00\u2a01\u2a02\u2a04\u2a06\u222b\u222c\u222d\u222e\u222f\u2230]$|^(lim|lim sup|lim inf|max|min|sup|inf|det|gcd|Pr)$/;
   // KaTeX's MathML gives \mathscr and \mathcal the same variant; a private marker keeps them apart
-  const MACROS = {'\\mathscr': '{\\mathcal{#1}\\mathord{\\text{\\char"E000}}}'};
+  const MACROS = {'\\mathscr': '{\\mathcal{#1}\\mathord{\\text{\\char"E000}}}', '\\mbox': '\\text{#1}'};
   const INVIS = /[\u2061\u2062\u2063\u2064\u200b\u2060]/g;
+  // KaTeX has no \mbox; the page's previews get the same definition as the checker
+  if (root.katex && root.katex.__defineMacro) try { root.katex.__defineMacro('\\mbox', '\\text{#1}') } catch {}
 
   // ---- a small parser for KaTeX's (well-formed) MathML string
   const ENT = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0'};
