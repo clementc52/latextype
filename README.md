@@ -139,6 +139,21 @@ Code: `mp.js` (rules, shared by the page, the server and the simulations), `mpui
 - Each discipline has its own rating (Weng–Lin, Plackett–Luce); Speed and Endurance also feed the TCR. Arena is limited to 16 players until larger matches are load-tested.
 - Tested locally (real PostgreSQL with emulated Auth; browser tests with several players) and with simulated players. Simulations are not evidence about real players.
 
+## Walkthroughs
+
+`tour.js` (tour-1) on [Driver.js](https://driverjs.com/) 1.14, vendored in `vendor/driver` (MIT). A first visit gets a short
+"basics" walkthrough in its own sandbox (its own input, preview, hint and skip, checked by the game's equivalence
+checker, nothing recorded), then each mode (practice, compete, survival, ranked play, learn, and the multiplayer
+disciplines Speed, Endurance, Arena) gets a two- or three-step walkthrough the first time it is entered. The `?` next to
+the account control replays any of them.
+
+- State: `localStorage['ltx-tours']`, ids `name@version` (bump one version to re-show one walkthrough). Signed-in
+  players' state is also merged into their Auth user metadata (`ltx_tours`). Without storage, state lives for the tab.
+- Never starts by itself during a run, over a dialog, or in a tab opened from a multiplayer invitation link. Game
+  shortcuts are ignored while a walkthrough or its menu has the keyboard. Practice's first round waits for it.
+- Elements are found by `data-tour` attributes. Automated browsers get no walkthroughs unless
+  `LTX_CONFIG.toursInTests` is set (`server/test/t33_tours.js`).
+
 ## Fields and topics
 
 The field picker in practice and learn has two kinds of entries:

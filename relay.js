@@ -89,7 +89,8 @@
       if (ord) rows.sort((a, b) => (ord[1] === 'desc' ? -1 : 1) * (a.data()[ord[0]] - b.data()[ord[0]])); if (lim) rows = rows.slice(0, lim); return {docs: rows, size: rows.length, empty: !rows.length} }});
   const db = {doc: docRef, collection: col => ({...query(col), doc: id => docRef(col + '/' + id)})};
   const ids = window.LTX_UID_PER_TAB ? sessionStorage : localStorage;   // tests run several players in one browser profile
-  let uid = ids.getItem('ltx-uid'); if (!uid){ uid = 'b' + Math.random().toString(36).slice(2, 12); ids.setItem('ltx-uid', uid) }
+  let uid = null; try { uid = ids.getItem('ltx-uid') } catch {}   // storage can be refused (private modes): a per-page id then
+  if (!uid){ uid = 'b' + Math.random().toString(36).slice(2, 12); try { ids.setItem('ltx-uid', uid) } catch {} }
   window.__ltxDb = {all, clear: () => { for (const k of Object.keys(localStorage)) if (k.startsWith(DB)) localStorage.removeItem(k) }};
   const user = {id: async () => uid, profiles: async ids => Object.fromEntries(ids.map(i => [i, {}]))};
   window.LTX_RELAY = VERSION;

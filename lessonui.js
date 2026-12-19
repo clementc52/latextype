@@ -29,10 +29,10 @@
     const sec = $('lesson');
     sec.innerHTML = `
 <div class="ls-head"><div class="ls-tt"><span class="k" id="ls-num"></span><h2 id="ls-name"></h2><span class="k" id="ls-skills"></span></div>
- <span class="sp"></span><span class="k" id="ls-count"></span><button class="linkbtn" id="ls-mapb" aria-expanded="false" aria-controls="ls-map">curriculum<kbd>alt c</kbd></button></div>
+ <span class="sp"></span><span class="k" id="ls-count"></span><button class="linkbtn" id="ls-mapb" aria-expanded="false" aria-controls="ls-map" data-tour="curriculum">curriculum<kbd>alt c</kbd></button></div>
 <div class="ls-prog" id="ls-prog" aria-hidden="true"></div>
 <div class="ls-anchor"><div class="ls-eq" id="ls-eq"></div><div class="ls-pills" id="ls-pills" role="group" aria-label="constructions in this expression"></div><div class="ls-cite" id="ls-cite"></div></div>
-<div class="ls-panel" id="ls-panel"><div class="ls-teach" id="ls-teach"></div><div class="ls-task" id="ls-task"></div></div>
+<div class="ls-panel" id="ls-panel"><div class="ls-teach" id="ls-teach"></div><div class="ls-task" id="ls-task" data-tour="learn-task"></div></div>
 <div class="ls-keys k" id="ls-keys">↵ check · alt+h hint · alt+e explanation · alt+k I know this · alt+m more practice · alt+s skip · alt+← → constructions · alt+w whole expression</div>
 <div class="ls-map" id="ls-map" role="region" aria-label="curriculum" hidden></div>`;
     $('ls-mapb').onclick = () => toggleMap();
@@ -68,7 +68,7 @@
     head(l.title, l.units, 1); $('ls-prog').innerHTML = ''; $('ls-pills').innerHTML = ''; $('ls-cite').textContent = '';
     $('ls-eq').innerHTML = kx(l.anchor) || ''; $('ls-teach').innerHTML = '';
     $('ls-task').innerHTML = `<div class="lk-kind">before we start</div><p>Have you written LaTeX before?</p>
-      <div class="lk-opts" role="group" aria-label="experience"><button data-ask="new">1 · I am new to it</button><button data-ask="some">2 · I know some</button><button data-ask="place">3 · place me (short test)</button></div>`;
+      <div class="lk-opts" role="group" aria-label="experience" data-tour="learn-ask"><button data-ask="new">1 · I am new to it</button><button data-ask="some">2 · I know some</button><button data-ask="place">3 · place me (short test)</button></div>`;
     $('ls-panel').classList.add('solo');
     $('ls-task').querySelector('button').focus();
   }
@@ -766,6 +766,7 @@
     }
   }
   function onKey(e){
+    if (root.Tours && root.Tours.active()) return;            // a walkthrough has the keyboard
     if ($('lesson').hidden || !U.R && !$('ls-task').querySelector('[data-ask]')) return;
     if (e.repeat && e.key === 'Enter') return;
     if (e.altKey && e.code === 'KeyC'){ e.preventDefault(); e.stopPropagation(); return toggleMap() }

@@ -101,6 +101,7 @@
     if (balanced(ta.value)) U.auto = setTimeout(() => { if (U.inp === ta.value && ta.value !== U.lastSent) send(it.k, ta.value, false) }, 900);
   }
   function onKey(e){
+    if (root.Tours && root.Tours.active()) return;
     const m = U.v?.match;
     if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'mx-inp'){ e.preventDefault(); const it = curItem(); if (it && e.target.value.trim()) send(it.k, e.target.value, true); return }
     if (!m || m.status !== 'active') return;
@@ -204,7 +205,9 @@
     // unchanged content is not rebuilt, so a click or an open menu is never interrupted by a poll
     // a rebuild must never move the caret: keep the answer box's text, selection and scroll across it
     const ta0 = $('mx-inp'), sel = ta0 && document.activeElement === ta0 ? [ta0.value, ta0.selectionStart, ta0.selectionEnd, ta0.scrollTop] : null;
+    if (U.screen === 'home' && sec.firstChild && root.Tours && root.Tours.isActive()) return;   // a walkthrough is pointing at this screen
     if (html !== U.lastHTML || !sec.firstChild){ U.lastHTML = html; sec.innerHTML = html } else return;
+    if (U.screen === 'home' && !U.room && U.ctx.home) U.ctx.home(U.disc, U.ranked);
     const ta1 = $('mx-inp');
     if (sel && ta1){ if (ta1.value !== sel[0] && U.inp === sel[0]) ta1.value = sel[0]; ta1.focus({preventScroll: true}); const n = ta1.value.length; ta1.setSelectionRange(Math.min(sel[1], n), Math.min(sel[2], n)); ta1.scrollTop = sel[3] }
     if (U.screen === 'live') paintLiveParts();
@@ -216,18 +219,18 @@
   function connHTML(){ if (!U.room) return ''; const t = U.conn === 'ok' ? `connected${U.rtt != null ? ' · ' + latTxt(U.rtt) : ''}` : U.conn === 'slow' ? 'slow connection' : 'connection lost: reconnecting'; return `<span class="mx-conn ${U.conn}" role="status">${t}</span>` }
   function homeHTML(){
     const s = U.status, q = s?.queue || {}, M = MP();
-    const card = d => `<button class="mx-card${U.disc === d ? ' on' : ''}" data-disc="${d}" aria-pressed="${U.disc === d}">${ICON[d]}<b>${DISC[d].name}</b><i>${DISC[d].motto}</i><span>${DISC[d].what}</span>
+    const card = d => `<button class="mx-card${U.disc === d ? ' on' : ''}" data-disc="${d}" data-tour="mx-${d}" aria-pressed="${U.disc === d}">${ICON[d]}<b>${DISC[d].name}</b><i>${DISC[d].motto}</i><span>${DISC[d].what}</span>
       ${U.ranked && q[d] ? `<em>${q[d]} searching</em>` : ''}</button>`;
     const durs = U.disc === 'speed' ? M.SPEED.durations : U.disc === 'arena' ? M.ARENA.durations : null;
     const dur = U.ranked ? M.RANKED_CFG[U.disc].dur : U.set.dur || M.RANKED_CFG[U.disc].dur;
     const minP = M.minPlayers(U.disc, U.ranked), maxP = M.maxPlayers(U.disc, U.ranked);
     return `${head('Multiplayer')}
       <div class="mx-cards" role="group" aria-label="discipline">${card('speed')}${card('endurance')}${card('arena')}</div>
-      <div class="mx-row"><div class="btns mx-tog" role="group" aria-label="rules"><button data-rk="1" class="${U.ranked ? 'on' : ''}">ranked</button><button data-rk="0" class="${U.ranked ? '' : 'on'}">casual</button></div>
+      <div class="mx-row"><div class="btns mx-tog" role="group" aria-label="rules" data-tour="mx-rules"><button data-rk="1" class="${U.ranked ? 'on' : ''}">ranked</button><button data-rk="0" class="${U.ranked ? '' : 'on'}">casual</button></div>
         ${durs ? `<label class="mx-sel">duration <select id="mx-dur" ${U.ranked ? 'disabled' : ''}>${durs.map(x => `<option value="${x}" ${x === dur ? 'selected' : ''}>${x >= 60 ? x / 60 + ' min' : x + ' s'}</option>`).join('')}</select></label>` : ''}
         ${U.disc === 'endurance' ? `<label class="mx-sel">difficulty <select id="mx-band" ${U.ranked ? 'disabled' : ''}>${Object.keys(M.ENDURANCE.bands).map(b => `<option ${b === (U.ranked ? M.ENDURANCE.defaultBand : U.set.band) ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}
         <span class="k">players ${minP}–${maxP}</span></div>
-      <div class="mx-row">${U.ranked ? `<button class="on" id="mx-find">Find ${DISC[U.disc].name} match</button>` : `<button class="on" id="mx-create">Create room</button><label class="mx-sel">visibility <select id="mx-vis"><option value="public">public</option><option value="private">private</option></select></label>`}
+      <div class="mx-row" data-tour="mx-actions">${U.ranked ? `<button class="on" id="mx-find">Find ${DISC[U.disc].name} match</button>` : `<button class="on" id="mx-create">Create room</button><label class="mx-sel">visibility <select id="mx-vis"><option value="public">public</option><option value="private">private</option></select></label>`}
         <button id="mx-browse">Browse rooms</button>
         <span class="mx-join"><input id="mx-code" maxlength="8" placeholder="room code" autocomplete="off" spellcheck="false" aria-label="room code"><button id="mx-joinb">Join</button></span></div>
       ${U.err ? `<p class="err" role="alert">${esc(U.err)}</p>` : ''}${U.msg ? `<p class="k" role="status">${esc(U.msg)}</p>` : ''}

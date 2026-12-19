@@ -45,7 +45,11 @@ async function makeBackend({items = 2, adminKey = null, now = null} = {}){
   const S = H.make({rpc, game: G, random: () => crypto.randomUUID(), adminKey, ...(now ? {now} : {}),
     getUser: async jwt => { const id = access.get(jwt); if (!id) return null; return (await db.query('select * from auth.users where id = $1', [id])).rows[0] || null },
     deleteUser: async id => { await db.query('delete from auth.users where id = $1', [id]); for (const [k, v] of access) if (v === id) access.delete(k) }});
+  const meta = new Map();
   const auth = {
+    // emulated GET/PUT /auth/v1/user: the user's own metadata (PUT merges data into it, as Supabase Auth does)
+    async '/auth/v1/user'(b, h, m){ const uid = access.get((h.authorization || '').replace('Bearer ', '')); if (!uid) return [401, {code: 'bad_jwt'}];
+      const cur = meta.get(uid) || {}; if (m === 'PUT'){ const nx = {...cur, ...(b.data || {})}; meta.set(uid, nx); return [200, {id: uid, user_metadata: nx}] } return [200, {id: uid, user_metadata: cur}] },
     async '/auth/v1/otp'(b){
       const email = String(b.email || '').toLowerCase(); let u = await userBy(email);
       if (!u && !b.create_user) return [422, {code: 'otp_disabled', msg: 'Signups not allowed for otp'}];
@@ -64,7 +68,7 @@ async function makeBackend({items = 2, adminKey = null, now = null} = {}){
   async function handle(url, method, headers, body){
     const u = new URL(url), b = body ? JSON.parse(body) : {};
     if (u.pathname === '/functions/v1/game'){ if (method === 'OPTIONS') return [204, null]; const r = await S.handle({headers, body: b}); return [r.status, r.body] }
-    const f = auth[u.pathname]; if (f) return f(b, headers);
+    const f = auth[u.pathname]; if (f) return f(b, headers, method);
     // EMULATED PostgREST: POST /rest/v1/rpc/<fn> runs the function as the role the token gives (anon without one)
     const m = /^\/rest\/v1\/rpc\/([a-z0-9_]+)$/.exec(u.pathname);
     if (m && method === 'POST'){
@@ -83,6 +87,6 @@ async function makeBackend({items = 2, adminKey = null, now = null} = {}){
     }
     return [404, {error: 'not found'}];
   }
-  return {handle, db, sent, codes, access, setDown: v => { down = v }, H, S, rpc, G, issue, userBy};
+  return {handle, db, sent, codes, access, meta, setDown: v => { down = v }, H, S, rpc, G, issue, userBy};
 }
 module.exports = {makeBackend};

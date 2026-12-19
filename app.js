@@ -1667,6 +1667,7 @@ function focusIn(){ if ($('over').classList.contains('show') || $('prof').classL
 
 $('stage').addEventListener('click', () => { if (!hintMode) focusIn() });
 document.addEventListener('keydown', e => {
+  if (window.Tours && Tours.active()) return;                                // a walkthrough has the keyboard (tour.js)
   if ($('prof').classList.contains('show') || !$('confirm').hidden) return;
   if (MP.view === 'lesson') return;                                         // the lesson screen has its own keys (lessonui.js)
   if (MP.view === 'account' || MP.view === 'gate' || MP.view === 'mpx') return;   // forms and buttons of their own (acctui.js, mpui.js)
@@ -1778,10 +1779,13 @@ function enterMode(){
     // a copy of the game without a game server (no backend configured) has peer rooms only
     if (window.MPUI && !MP.legacy && Account.configured()){ setView('mpx'); MPUI.open(); return }
     setView('browser'); return }
-  if (competitiveSolo()){ G.dispatch('configure'); showConfig(); return }
-  if (cfg.mode === 'learn') return openLesson();
-  setView('play'); G.dispatch('configure'); startRound();
+  if (competitiveSolo()){ G.dispatch('configure'); showConfig(); tour(cfg.mode); return }
+  if (cfg.mode === 'learn'){ openLesson(); tour('learn'); return }
+  // practice: a first-time walkthrough runs before the round, so nothing is presented (or timed) behind it
+  setView('play'); G.dispatch('configure'); tour('practice', () => startRound());
 }
+// walkthroughs (tour.js): shown once per mode, never during a run; tour.js decides, the game only says where it is
+function tour(mode, go){ if (window.Tours) Tours.enter(mode, go); else if (go) go() }
 function setGroup(g, key){
   $(g).addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1829,11 +1833,28 @@ AcctUI.init({
   learning(){ try { const M = Tutor.model(store), st = window.Lesson && Lesson.stageOf ? Lesson.stageOf(M) : 0; return {stage: st ? Lesson.STAGES[st - 1].name : '', text: st ? `Learn: ${Lesson.STAGES[st - 1].name} reached (in this browser${Account.state().me?.settings?.sync_learning ? ', synced to your account' : ''}).` : 'Learn: no stage shown yet.'} } catch { return null } }
 });
 MPUI.init({
+  home: (disc, ranked) => { if (window.Tours) Tours.mpHome(disc, ranked) },
   gate: (kind, intent) => AcctUI.gate(kind, intent),
   legacy(){ MP.legacy = true; setView('browser') },
   account(t, intent){ Account.saveIntent({kind: 'mp_ranked', ...intent}); AcctUI.open(t) }
 });
 $('mp-new-srv').addEventListener('click', () => { MP.legacy = false; setView('mpx'); MPUI.open() });
+if (window.Tours) Tours.init({
+  check: (input, target) => lessonCheck(input, target),      // the game's equivalence checker; the sandbox records nothing
+  kx: s => kh(s),
+  mode: () => cfg.mode,
+  busy: () => G.inRun() || MP.racing || MP.view === 'race' || MP.view === 'lobby' || (MP.view === 'mpx' && window.MPUI && MPUI.state.screen !== 'home'),
+  canRate: () => Account.canRate('survival'),
+  rankedFmt: () => surv() && RATED_FMT.has(cfg.sfmt),
+  focusBack: () => { if (MP.view === 'config') $('b-start').focus({preventScroll: true}); else focusIn() },
+  // replay from the help menu: leave a run the usual way (confirmation when it counts), then enter the mode
+  goMode(mode, name){
+    guardLeave('start the walkthrough? the current run will be abandoned', () => {
+      if (mode === 'multi' && window.MPUI && !MPUI.state.room){ if (/^(speed|endurance|arena)$/.test(name)) MPUI.state.disc = name; if (name === 'ranked') MPUI.state.ranked = true; MPUI.state.screen = 'home'; MPUI.state.lastHTML = '' }
+      applySetting('mode', mode);
+    });
+  }
+});
 /* Server-run rated play (rated survival, the ranked set, ranked duels and tournaments). The server picks every
  * expression, sends only its rendering (never its source), times it by its own clock and checks the answer. The page
  * sends the answer as it changes (latest value wins, one request in flight); the server's verdict decides. Once an
@@ -2357,9 +2378,11 @@ async function boot(){
       return;
     }
     if (link.seed) pendingSeed = link.seed;
-    if (competitiveSolo()){ G.dispatch('configure'); showConfig(); if (link.challenge) note('challenge: press start for the same equations as the link'); return }
-    if (cfg.mode === 'learn' && !link.seed) return openLesson();
+    if (window.Tours) await Tours.firstRun();          // a first visit: the basics walkthrough, in its own sandbox, before anything starts
+    if (competitiveSolo()){ G.dispatch('configure'); showConfig(); tour(cfg.mode); if (link.challenge) note('challenge: press start for the same equations as the link'); return }
+    if (cfg.mode === 'learn' && !link.seed){ openLesson(); tour('learn'); return }
     setView('play');
+    await new Promise(res => tour('practice', res));
     await startRound(link.seed ? {seed: link.seed} : {});
     if (link.challenge) note('challenge: same equations as the link you opened');
   } catch (err){ $('eq').textContent = 'could not load the equation bank'; console.error(err) }

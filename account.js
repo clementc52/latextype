@@ -103,6 +103,13 @@
   }
   async function setUsername(name){ const r = await call('username', {name}); if (r.status === 200) await loadMe(), emit(); return r }
   async function settings(o){ const r = await call('settings', o); if (r.status === 200) await loadMe(), emit(); return r }
+  // small client preferences (walkthrough state) in the user's own Auth metadata: prefs() reads, prefs(o) merges o in
+  async function prefs(o){
+    if (S.backend !== 'up') return {ok: false};
+    const tk = await token(); if (!tk) return {ok: false};
+    const r = o === undefined ? await req('/auth/v1/user', {method: 'GET', token: tk, timeout: 6000}) : await req('/auth/v1/user', {method: 'PUT', body: {data: o}, token: tk, timeout: 6000});
+    return r.status === 200 ? {ok: true, data: r.body.user_metadata || {}} : {ok: false};
+  }
   async function exportData(){ return call('export') }
   async function deleteAccount(confirm){ const r = await call('delete', {confirm}); if (r.status === 200){ keep(null); S.me = null; emit() } return r }
 
@@ -125,7 +132,7 @@
   const takeIntent = () => { try { const x = JSON.parse(sessionStorage.getItem(INTENT) || 'null'); sessionStorage.removeItem(INTENT); return x && Date.now() - x.at < 3600e3 ? x : null } catch { return null } };
   const peekIntent = () => { try { return JSON.parse(sessionStorage.getItem(INTENT) || 'null') } catch { return null } };
 
-  const api = {VERSION, init, state: () => S, onChange: f => (subs.add(f), () => subs.delete(f)), call, rpc, sendCode, verify, signOut, setUsername, settings,
+  const api = {VERSION, init, state: () => S, onChange: f => (subs.add(f), () => subs.delete(f)), call, rpc, prefs, sendCode, verify, signOut, setUsername, settings,
     exportData, deleteAccount, gateState, canRate, local, saveIntent, takeIntent, peekIntent, refresh, configured: () => S.backend !== 'none', _S: S, _C: C};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Account = api;
 })(typeof self !== 'undefined' ? self : this);
