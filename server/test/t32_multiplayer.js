@@ -109,6 +109,13 @@ const GATE = 'A verified account is required. This mode contributes to your TeX 
   const st1 = await ev(p1, () => ({stat: document.getElementById('mx-stat')?.innerText, k: MPUI.state.v.match.items[0].k}));
   ok('typing the correct answer moves on by itself (no Enter): score and next expression', st1.k === 1 && /score/.test(st1.stat), JSON.stringify(st1));
   await shot(p1, 'm4_speed_live');
+  // (new, after the owner could not type normally) real key-by-key typing while polls and the other player's answers repaint the screen
+  await p1.click('#mx-inp');
+  const typing = p1.keyboard.type('\\langle a+b \\rangle \\cdot \\frac{x}{y}', {delay: 140});
+  await W(900); await typeIn(p2, s0); await typing; await W(400);
+  const typed = await ev(p1, () => ({v: document.getElementById('mx-inp').value, c: document.getElementById('mx-inp').selectionStart, f: document.activeElement?.id}));
+  ok('(new) real typing during live updates: every key lands in order, the caret stays at the end, focus stays in the box', typed.v === '\\langle a+b \\rangle \\cdot \\frac{x}{y}' && typed.c === typed.v.length && typed.f === 'mx-inp', JSON.stringify(typed));
+  await ev(p1, () => { const t = document.getElementById('mx-inp'); t.value = ''; t.dispatchEvent(new Event('input', {bubbles: true})) });
   await W(2200);
   ok('the opponent\'s standings show the new score', /mia_one/.test(await ev(p2, () => document.getElementById('mx-side')?.innerText || '')) && (await ev(p2, () => MPUI.state.v.match.players.find(x => x.name === 'mia_one').score)) > 0);
   await typeIn(p2, 'x+1'); await p2.keyboard.press('Enter'); await W(1200);

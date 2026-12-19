@@ -191,19 +191,25 @@
   async function act(op, body){ const r = await call(op, {room: U.room, ...body}); if (r.status !== 200) U.err = errText(r); else U.err = ''; const v = await view(); if (v) U.v = v; paint() }
 
   // ---------------------------------------------------------------- rendering
+  // the live screen is rebuilt only when what it shows changes shape; everything else is patched in place
+  const liveKey = () => [U.v.match.id, U.cur, curItem()?.k ?? '', U.v.match.status, U.v.match.round_item ?? '', U.done ?? '', meP()?.alive ?? '', (U.v.match.mine?.solved || []).length, U.v.match.disc === 'arena' && exhausted(U.cur)].join(':');
   function paint(){
     const sec = $('mpx'); if (!sec || !U.open) return;
     const keepFocus = document.activeElement && sec.contains(document.activeElement) ? document.activeElement.id : null;
-    if (U.screen === 'live' && $('mx-live') && U.v?.match && sec.dataset.m === U.v.match.id + ':' + U.cur + ':' + (curItem()?.k ?? '') + ':' + U.v.match.status + ':' + (U.v.match.round_item ?? '')){
+    if (U.screen === 'live' && sec.querySelector('.mx-live') && U.v?.match && sec.dataset.m === liveKey()){
       paintLiveParts(); return;                                   // keep the answer box untouched while typing
     }
-    sec.dataset.m = U.screen === 'live' && U.v?.match ? U.v.match.id + ':' + U.cur + ':' + (curItem()?.k ?? '') + ':' + U.v.match.status + ':' + (U.v.match.round_item ?? '') : '';
+    sec.dataset.m = U.screen === 'live' && U.v?.match ? liveKey() : '';
     const html = ({home: homeHTML, queue: queueHTML, browse: browseHTML, room: roomHTML, live: liveHTML, results: resultsHTML, account: accountHTML}[U.screen] || homeHTML)();
     // unchanged content is not rebuilt, so a click or an open menu is never interrupted by a poll
+    // a rebuild must never move the caret: keep the answer box's text, selection and scroll across it
+    const ta0 = $('mx-inp'), sel = ta0 && document.activeElement === ta0 ? [ta0.value, ta0.selectionStart, ta0.selectionEnd, ta0.scrollTop] : null;
     if (html !== U.lastHTML || !sec.firstChild){ U.lastHTML = html; sec.innerHTML = html } else return;
+    const ta1 = $('mx-inp');
+    if (sel && ta1){ if (ta1.value !== sel[0] && U.inp === sel[0]) ta1.value = sel[0]; ta1.focus({preventScroll: true}); const n = ta1.value.length; ta1.setSelectionRange(Math.min(sel[1], n), Math.min(sel[2], n)); ta1.scrollTop = sel[3] }
     if (U.screen === 'live') paintLiveParts();
-    if (keepFocus && $(keepFocus)) $(keepFocus).focus({preventScroll: true});
-    else if (U.screen === 'live' && $('mx-inp')) { $('mx-inp').focus({preventScroll: true}) }
+    if (!(sel && ta1)){ if (keepFocus && $(keepFocus)) $(keepFocus).focus({preventScroll: true});
+    else if (U.screen === 'live' && $('mx-inp')){ const t = $('mx-inp'); t.focus({preventScroll: true}); t.setSelectionRange(t.value.length, t.value.length) } }
   }
   const latTxt = ms => ms < 120 ? 'fast' : ms < 350 ? 'fair latency' : 'high latency';
   const head = t => `<div class="mx-head"><h2>${t}</h2><span class="sp"></span>${connHTML()}</div>`;
