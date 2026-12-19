@@ -7,7 +7,7 @@ Status: **deployed 2026-12-18** to the Supabase project `vruywzqztbcuxfnadmro` (
   quarantined, not taken down), the same count `tools/server/load_items.js` gives locally. It was loaded by a one-time
   Edge Function that read the public shards from the Pages site (`load-items`, now a stub that answers 410).
 - Edge Function `game` (verify_jwt off; it checks sessions itself). The deployed entry point is
-  `supabase/functions/game/index.ts` with its shared imports pointing at this repository at commit `9164991`
+  `supabase/functions/game/index.ts` with its shared imports pointing at this repository at a pinned commit
   (raw.githubusercontent.com), so it runs exactly the tested handlers. Redeploy after changing `_shared/`.
 - End-to-end check against the real project with real Supabase Auth (a temporary function, `e2e-check`, now a stub):
   signed-out requests refused (401); anonymous REST read of `rated_items` refused; unverified email cannot sign in;
@@ -16,11 +16,10 @@ Status: **deployed 2026-12-18** to the Supabase project `vruywzqztbcuxfnadmro` (
   and a second finish does not; export holds no sequence and no email; direct writes to `ratings` and calling
   `apply_rating` as a user refused; global sign-out revokes the session; delete needs the username and removes every
   row. Test accounts were deleted afterwards.
-- Not done yet (owner's dashboard): the email templates still send Supabase's default link; they must show the
-  6-digit code (`{{ .Token }}`). Custom SMTP is not set, so the built-in sender only reaches the project's own team
-  members, a few emails an hour. Until SMTP is set up, outside players cannot receive a code.
-- Ranked rooms: the server match service is not built, so ranked modes stay closed for everyone (caps `ranked_*`
-  false) and official TCR stays `unrated` (it needs ranked matches).
+- Email: custom SMTP is set and the templates send the 6-digit code.
+- Later deploys: TCR-3 (migration `20261218100000_tcr3`, ranked set, duels, tournaments, leaderboards) and multiplayer
+  mp-1 (migrations `20261219000000_mp`, `20261219000100_mp_search_path`; Speed, Endurance, Arena, ranked queues,
+  discipline ratings). The `game` function's imports are pinned to the commit named in `functions/game/index.ts`.
 
 ## What is here
 
@@ -53,8 +52,8 @@ Status: **deployed 2026-12-18** to the Supabase project `vruywzqztbcuxfnadmro` (
 * **Guest results are never imported.** There is no function that accepts a local result.
 * **Fail closed**: any database or auth failure answers 503; the page then keeps rated modes closed.
 * **Rate limits** per user in the database (`rl_hit`), on top of Supabase Auth's own limits.
-* **Not built yet**: server-run ranked rooms (timed and contest). `status` reports `ranked_timed: false` and
-  `ranked_contest: false`, so the page keeps ranked rooms closed even for signed-in players.
+* **Multiplayer (mp-1)**: rooms, lobbies, ranked queues and matches are run by the database (`mp_*` functions);
+  the page polls one read-only call, `mp_view`, and sends every action through the `game` function.
 
 ## Deploying (needs the owner's Supabase project)
 

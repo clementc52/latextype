@@ -3,11 +3,11 @@
 A typing game for LaTeX. You see a rendered equation and type its source; any spelling of the same notation is accepted (see Answer checking).
 The game has five modes: practice, compete, survival, multiplayer and learn.
 
-This copy is a static site. Its backend for accounts and the official TCR is written and tested locally but not deployed yet (see Accounts and the TCR, and `server/README.md`).
+The page is a static site (GitHub Pages). Accounts, rated play and multiplayer run on a Supabase backend (see Accounts and the TCR, Multiplayer, and `server/README.md`).
 - Practice, compete, casual survival and learn run entirely in your browser and never need an account.
-- Rated survival and ranked rooms change the TeX Competitive Rating (TCR), so they need a free account with a verified email address. Until the backend is deployed they are closed (a screen explains why and offers to continue unrated).
-- Multiplayer rooms, including contests and ranked matches, run through free public MQTT relays: `broker.emqx.io`, then `broker.hivemq.com`, then `test.mosquitto.org`, tried in that order (see `relay.js`). The relays are public and unauthenticated, so anyone can read room traffic. Only guest names, room settings and match progress are sent.
-- Progress and history are kept in each player's browser (localStorage). Earlier ratings computed in a browser are shown as unofficial local history and can never be added to an official TCR.
+- Rated survival, the ranked set, duels, tournaments and ranked multiplayer change the TeX Competitive Rating (TCR), so they need a free account with a verified email address. If the backend cannot be reached they close, and everything unrated keeps working.
+- Multiplayer has three disciplines (Speed, Endurance, Arena), ranked and casual, run by the game server. Players without an account can still use the older peer rooms, which go through free public MQTT relays (`broker.emqx.io`, then `broker.hivemq.com`, then `test.mosquitto.org`; see `relay.js`) and are never rated.
+- Progress and history for unrated play are kept in each player's browser (localStorage). Ratings computed in a browser before accounts existed are never added to the TCR.
 
 ## Equations
 
@@ -124,10 +124,20 @@ Tests: `tools/tutor/tutor_unit.js` (Node, 39 checks) and `tools/tutor/sim.js` (s
 
 Code: `account.js` (sign-in and calls to the server), `acctui.js` (header control, account page, gate), `config.js` (public project URL and publishable key; empty means no backend), `server/` (database migration, Edge Function, tests; see `server/README.md`).
 - **Sign-in** is passwordless: an emailed 6-digit code (Supabase Auth). The same flow registers and verifies. Messages never reveal whether an address has an account. Registration is free, with no adverts or paid tiers.
-- **The gate.** Choosing rated survival or ranked rules without a verified account replaces the game area with "A verified account is required" and three choices: Create free account, Sign in, Continue unrated. Nothing rated starts behind it; Continue unrated is an explicit switch. After verification the player returns to the same activity with the same settings (a rated run still needs its explicit commit).
-- **Server-side enforcement.** Rated survival is run by the server: it chooses each expression, times it with the database clock, checks the answer with the same checker, and changes the rating in one locked, versioned transaction with an append-only audit event (replay-protected). Clients cannot write any table. Any failure answers 503 and the page keeps rated modes closed. Ranked rooms need a server-run match service that is not built yet, so they stay closed even for signed-in players.
+- **The gate.** Choosing rated survival or ranked rules without a verified account replaces the game area with "A verified account is required" and three choices: Create free account, Sign in, Continue unrated. Nothing rated starts behind it; Continue unrated is an explicit switch. After verification the player returns to the same activity with the same settings. Signed-in players get a short reminder before anything rated starts (it can be turned off).
+- **Server-side enforcement.** Rated survival is run by the server: it chooses each expression, times it with the database clock, checks the answer with the same checker, and changes the rating in one locked, versioned transaction with an append-only audit event (replay-protected). Clients cannot write any table. Any failure answers 503 and the page keeps rated modes closed. Ranked matches (duels, tournaments and the three multiplayer disciplines) are run the same way by the server.
 - **Account page.** Username, official TCR and rank (mathematical ranks from lemma to fundamental theorem, shown once a rating is established), rating history, achievements, learning progress, privacy settings (public profile; optional learning sync), data export, sign out (here or everywhere) and deletion.
-- **Tested** with a real PostgreSQL running the migration and the real handlers, with Supabase Auth emulated (`server/test/server_unit.js`, 57 checks; `server/test/t30_accounts.js`, 38 browser checks, part A on the page as deployed with no backend, part B against the local emulation). Not tested against a live Supabase project.
+- **Tested** with a real PostgreSQL running the migration and the real handlers, with Supabase Auth emulated (`server/test/server_unit.js`, 57 checks; `server/test/t30_accounts.js`, 38 browser checks, part A on the page as deployed with no backend, part B against the local emulation). Deployed to a live Supabase project on 2026-12-18; see `server/README.md` for the live checks.
+
+## Multiplayer
+
+Code: `mp.js` (rules, shared by the page, the server and the simulations), `mpui.js` (screens), `server/supabase/functions/_shared/mp_handlers.js` and the `mp_*` SQL functions.
+- **Speed**: everyone gets the same sequence for a fixed time; harder expressions are worth more; highest score wins.
+- **Endurance**: one expression per round for everyone, with a deadline that shrinks each round; miss it and you are out.
+- **Arena**: ten problems open at once; the first three players to solve each one score 100 %, 70 % and 40 % of its credit, in the order the server received the answers.
+- Ranked matchmaking per discipline (real players only), casual rooms with codes, public room browser, spectators, results with every source and paper.
+- Each discipline has its own rating (Weng–Lin, Plackett–Luce); Speed and Endurance also feed the TCR. Arena is limited to 16 players until larger matches are load-tested.
+- Tested locally (real PostgreSQL with emulated Auth; browser tests with several players) and with simulated players. Simulations are not evidence about real players.
 
 ## Fields and topics
 

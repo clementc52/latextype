@@ -71,9 +71,13 @@
     if (m && (m.status === 'finalizing' || m.status === 'results') && U.resultFor !== m.id && amPlayer()){ U.resultFor = m.id; loadResult(m.id) }
     if (m && m.status === 'active' && prevStatus !== 'active') setTimeout(() => $('mx-inp')?.focus({preventScroll: true}), 30);
   }
-  async function loadResult(id){
+  async function loadResult(id, tries = 0){
     const r = await call('mp_result', {match: id});
-    if (r.status === 200){ U.result = r.body; const v = await view(); if (v) U.v = v; paint() } else U.resultFor = null;
+    if (r.status !== 200){ U.resultFor = null; return }
+    U.result = r.body; const v = await view(); if (v) U.v = v; paint();
+    // another player's page may have finished the match a moment earlier and still be writing the rating changes
+    const m = U.v?.match, want = m?.ranked && (!r.body.mine?.dr || (m.disc !== 'arena' && !r.body.mine?.tcr));
+    if (want && tries < 4 && U.resultFor === id) setTimeout(() => loadResult(id, tries + 1), 1200 * (tries + 1));
   }
   const amPlayer = () => !!U.v?.match?.players?.some(p => p.uid === U.v.me);
   const meP = () => U.v?.match?.players?.find(p => p.uid === U.v.me);
