@@ -93,7 +93,7 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   // a server-run rated run
   await p.click('#b-start'); await W(400);
   const pop = await ev(() => (document.querySelector('.tcrpop')?.innerText || '') + '|' + __ltx.G.state);
-  ok('B (new): a verified player starting a rated run gets the small TCR reminder first, and nothing starts behind it', /count toward your TCR/.test(pop) && /don't remind me again/.test(pop) && /\|CONFIGURATION$/.test(pop), pop);
+  ok('B (new): a verified player starting a rated run gets the small TCR reminder first, and nothing starts behind it', /TCR-contributing match/.test(pop) && /do not remind me again/.test(pop) && /\|CONFIGURATION$/.test(pop), pop);
   await p.click('#tcrpop-no'); await W(300);
   ok('B (new): cancel on the reminder starts nothing', !(await ev(() => !!document.querySelector('.tcrpop'))) && (await ev(() => __ltx.G.state)) === 'CONFIGURATION');
   await p.click('#b-start'); await W(300); await p.click('#tcrpop-ok'); await W(4500);

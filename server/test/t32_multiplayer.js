@@ -185,7 +185,7 @@ const GATE = 'A verified account is required. This mode contributes to your TeX 
   for (const p of [p5, p6]){ await p.click('#g-mode button[data-v=multi]'); await W(300) }
   await p5.click('#mx-find'); await W(300);
   const pop5 = await ev(p5, () => (document.querySelector('.tcrpop')?.innerText || '') + '|' + (document.querySelector('#mpx h2')?.textContent || ''));
-  ok('(new) a verified player gets the small TCR reminder before joining the ranked queue', /count toward your TCR/.test(pop5) && /Multiplayer$/.test(pop5), pop5);
+  ok('(new) a verified player gets the small TCR reminder before joining the ranked queue', /TCR-contributing match/.test(pop5) && /Multiplayer$/.test(pop5), pop5);
   await p5.click('#tcrpop-nr'); await p5.click('#tcrpop-ok'); await W(1200);
   t = await txt(p5);
   ok('ranked queue: transparent status, players still needed, cancel and other disciplines', /1 more player needed/.test(t) && /Cancel/.test(t) && /Search Endurance instead/.test(t), t.slice(0, 200));

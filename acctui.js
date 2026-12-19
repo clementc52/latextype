@@ -302,9 +302,9 @@
     const old = document.querySelector('.tcrpop'); if (old) old.remove();
     const back = document.activeElement, el = document.createElement('div');
     el.className = 'tcrpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'tcrpop-t');
-    el.innerHTML = `<div class="card"><p id="tcrpop-t">This will count toward your TCR. Continue?</p>
-      <label><input type="checkbox" id="tcrpop-nr"> don't remind me again</label>
-      <div class="ctl"><button class="on" id="tcrpop-ok">continue</button><button id="tcrpop-no">cancel</button></div></div>`;
+    el.innerHTML = `<div class="card"><p id="tcrpop-t">This is a TCR-contributing match. Do you wish to proceed?</p>
+      <label><input type="checkbox" id="tcrpop-nr"> do not remind me again</label>
+      <div class="ctl"><button class="on" id="tcrpop-ok">proceed</button><button id="tcrpop-no">cancel</button></div></div>`;
     const done = ok => {
       if (ok && el.querySelector('#tcrpop-nr').checked) try { localStorage.setItem(NOREMIND, '1') } catch {}
       el.remove(); document.removeEventListener('keydown', key, true);
