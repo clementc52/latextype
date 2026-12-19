@@ -60,11 +60,11 @@ const GATE = 'A verified account is required. This mode contributes to your TeX 
   let t = await txt(g);
   ok('multiplayer opens the new homepage with three disciplines and their lines', /Speed/.test(t) && /Outtype everyone\./.test(t) && /Be the last standing\./.test(t) && /Every problem is a race\./.test(t), t.slice(0, 200));
   ok('each discipline card has its own icon', await ev(g, () => document.querySelectorAll('#mpx .mx-card svg').length === 3));
-  ok('ranked shows "Verified accounts · official TCR" and a Find match button', /Verified accounts · official TCR/.test(t) && /Find Speed match/.test(t));
+  ok('ranked shows a Find match button and no filler line (ported: filler removed)', !/Verified accounts/.test(t) && !/nobody searching/.test(t) && /Find Speed match/.test(t));
   await shot(g, 'm1_home_guest');
   await g.click('#mpx .mx-card[data-disc=arena]'); await W(200);
   t = await txt(g);
-  ok('choosing Arena shows its ranked minimum of 6 verified players', /ranked needs 6 verified players/.test(t) && /Find Arena match/.test(t));
+  ok('choosing Arena shows its ranked player range 6–16 (ported: shorter text)', /players 6–16/.test(t) && /Find Arena match/.test(t));
   await g.click('#mx-find'); await W(400);
   const gate = await ev(g, () => ({h: document.querySelector('#gate h2')?.textContent, p: document.querySelector('#gate p')?.textContent, b: [...document.querySelectorAll('#gate button')].map(x => x.textContent)}));
   ok('a guest asking for ranked play gets the gate before anything starts, with the new wording', gate.h === 'A verified account is required' && gate.p === GATE, gate.p);
@@ -183,15 +183,18 @@ const GATE = 'A verified account is required. This mode contributes to your TeX 
   const p5 = await page(), p6 = await page();
   await signUp(p5, 'm5@example.org', 'pat_five'); await signUp(p6, 'm6@example.org', 'quin_six');
   for (const p of [p5, p6]){ await p.click('#g-mode button[data-v=multi]'); await W(300) }
-  await p5.click('#mx-find'); await W(1500);
+  await p5.click('#mx-find'); await W(300);
+  const pop5 = await ev(p5, () => (document.querySelector('.tcrpop')?.innerText || '') + '|' + (document.querySelector('#mpx h2')?.textContent || ''));
+  ok('(new) a verified player gets the small TCR reminder before joining the ranked queue', /count toward your TCR/.test(pop5) && /Multiplayer$/.test(pop5), pop5);
+  await p5.click('#tcrpop-nr'); await p5.click('#tcrpop-ok'); await W(1200);
   t = await txt(p5);
   ok('ranked queue: transparent status, players still needed, cancel and other disciplines', /1 more player needed/.test(t) && /Cancel/.test(t) && /Search Endurance instead/.test(t), t.slice(0, 200));
   await shot(p5, 'm10_queue');
-  await p6.click('#mx-find'); await W(1200);
+  await p6.click('#mx-find'); await W(300); await p6.click('#tcrpop-ok'); await W(900);
   await q(`update public.mp_queue set joined_at = joined_at - interval '30 seconds'`);
   await W(7000);
   t = await txt(p5);
-  ok('two players matched: a ranked room with a ready check, no host, no settings', /ranked · standard settings · official TCR/.test(t) && /Ready check/.test(t), t.slice(0, 200));
+  ok('two players matched: a ranked room with a ready check, no host, no settings (ported: shorter room line)', /Ranked speed/.test(t) && !/official TCR/.test(t) && /Ready check/.test(t), t.slice(0, 200));
 
   await p1.click('#acct-b'); await W(700); await ev(p1, () => document.querySelector('#acctv [data-pt=board]').click()); await W(1200);
   await p1.click('#acctv button[data-lbd=speed]'); await W(1200);

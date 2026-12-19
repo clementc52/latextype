@@ -99,7 +99,7 @@
   function ratingHTML(me){
     const r = me.rating, rec = me.records || {}, L = U.ctx.learning ? U.ctx.learning() : null;
     let h = '';
-    if (!r || r.status === 'unrated') h += `<div class="av-tcr"><div class="av-big">unrated</div><p class="k">Your TeX Competitive Rating starts with your first rated event: a rated survival run, a ranked set or a ranked duel. Every mode feeds the same rating.</p></div>`;
+    if (!r || r.status === 'unrated') h += `<div class="av-tcr"><div class="av-big">unrated</div></div>`;
     else {
       const rk = rankOf(r);
       h += `<div class="av-tcr"><div class="av-big">${r.tcr}<span class="av-pm">± ${2 * r.rd}</span></div>
@@ -108,13 +108,13 @@
         ${r.next ? `<p class="k">next: ${rankSym(r.next.id)} · ${esc(IDENT[r.next.id] || '')} · still needed: ${esc((r.next.missing || []).join('; ') || 'more rated play')}</p>` : ''}</div>`;
       const modes = Object.entries(r.modes || {}).filter(([, v]) => v);
       if (modes.length) h += `<h3>by mode</h3><table class="lm-tab"><thead><tr><th>mode</th><th>estimate</th><th>events</th></tr></thead><tbody>${modes.map(([k, v]) => `<tr><td>${MODE[k] || k}</td><td>${pm(v.tcr, v.rd)}</td><td>${v.n}</td></tr>`).join('')}</tbody></table>
-        <p class="k">Separate estimates from each mode alone, kept to check that the modes agree. Your TCR uses every expression once, whichever mode it came from.</p>`;
+`;
       const F = (r.fields || []).slice().sort((x, y) => y.n - x.n);
       h += `<h3>by mathematical field</h3><table class="lm-tab"><thead><tr><th>field</th><th>estimate</th><th>expressions</th></tr></thead><tbody>${F.map(f => `<tr><td>${esc(FIELD(f.field))}</td><td>${f.n ? pm(f.tcr, f.rd) : '<span class="k">no evidence yet</span>'}</td><td>${f.n}${f.n && f.n < 15 ? ' <span class="k">(15 count toward ranks)</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
     }
     const hist = (rec.history || []).filter(e => e.after && e.after.tcr != null);
     if (hist.length) h += `<h3>history</h3>${spark(hist.map(e => +e.after.tcr), 'TCR')}<table class="lm-tab"><thead><tr><th>date</th><th>event</th><th>change</th><th>TCR after</th><th>why</th></tr></thead><tbody>${hist.slice(-15).reverse().map(histRow).join('')}</tbody></table>`;
-    else h += '<p class="k">Each rated event will be listed here with the change and the reason for it.</p>';
+    else h += '<p class="k">none yet</p>';
     h += `<h3>personal bests</h3><table class="lm-tab"><tbody>
       <tr><th>rated survival</th><td>${rec.best_surv != null ? rec.best_surv + ' cleared' : '<span class="k">none yet</span>'}</td></tr>
       <tr><th>ranked set</th><td>${rec.best_timed != null ? rec.best_timed + ' of 20 solved' : '<span class="k">none yet</span>'}</td></tr>
@@ -158,16 +158,15 @@
       <tr><th>ranked duel</th><td>paired with a player of similar rating · 10 expressions, the same for both · ${left('match')} of ${p.match || 0} left today</td><td>${U.queued ? '<button data-a="p-cancel">searching · cancel</button>' : `<button data-a="p-duel" ${c.ranked_duel && left('match') ? '' : 'disabled'}>find a match</button>`}</td></tr>
       </tbody></table>`;
     const fr = (U.fr || []).filter(f => f.state === 'accepted');
-    h += `<h3>duel a friend</h3>${fr.length ? `<div class="lk-act">${fr.map(f => `<button data-duel="${esc(f.username)}" ${c.ranked_duel && !U.queued ? '' : 'disabled'}>${esc(f.username)}${f.tcr != null ? ' · ' + f.tcr : ''}</button>`).join('')}</div><p class="k">Both of you choose each other here; the match starts when both are waiting. It counts toward the TCR like any ranked duel.</p>` : '<p class="k">Add friends in the friends tab to challenge them.</p>'}`;
+    h += `<h3>duel a friend</h3>${fr.length ? `<div class="lk-act">${fr.map(f => `<button data-duel="${esc(f.username)}" ${c.ranked_duel && !U.queued ? '' : 'disabled'}>${esc(f.username)}${f.tcr != null ? ' · ' + f.tcr : ''}</button>`).join('')}</div>` : ''}`;
     h += '<h3>tournaments</h3>';
     if (!U.tn) h += '<p class="k">loading…</p>';
     else if (!U.tn.length) h += '<p class="k">No tournament is scheduled right now.</p>';
     else h += `<table class="lm-tab"><thead><tr><th>tournament</th><th>starts</th><th>players</th><th></th></tr></thead><tbody>${U.tn.map(x => {
       const soon = Date.parse(x.start_at) - Date.now() < 10 * 60e3, open = Date.now() < Date.parse(x.join_until) && x.state === 'scheduled';
       return `<tr><td>${esc(x.title || 'tournament')} · ${x.n} expressions</td><td>${esc(when(x.start_at))}</td><td>${x.players}</td><td>${open && soon ? `<button data-tour="${esc(x.id)}" ${c.tournaments ? '' : 'disabled'}>${x.joined ? 'rejoin' : 'join'}</button>` : open ? '<span class="k">opens 10 minutes before</span>' : '<span class="k">closed</span>'}</td></tr>` }).join('')}</tbody></table>
-      <p class="k">Everyone gets the same expressions at the same time. Places are for the tournament; the TCR counts each expression the same way as in any other mode.</p>`;
+      `;
     if (U.mm && U.mm.length) h += `<h3>recent matches</h3><table class="lm-tab"><tbody>${U.mm.slice(0, 8).map(m => `<tr><td>${m.kind === 'duel' ? 'duel' : esc(m.title || 'tournament')}</td><td>${esc(when(m.start_at))}</td><td>${m.place ? 'placed ' + m.place + ' of ' + m.players : m.state === 'scheduled' ? 'not finished' : ''}</td></tr>`).join('')}</tbody></table>`;
-    h += `<p class="k">Ranked play needs a verified account. Expressions are chosen, drawn, timed and checked by the game server; the source and paper of each expression appear once it is settled. Ranked expressions come from the public bank, so looking an answer up is technically possible: suspicious timing is flagged for review, and confirmed cases are voided and the rating recomputed.</p>`;
     return h;
   }
   // ---------------------------------------------------------------- leaderboards
@@ -191,7 +190,7 @@
     let h = `<form class="av-f" data-f="friend"><label for="av-fr">add a friend by username</label><input id="av-fr" maxlength="20" spellcheck="false" autocomplete="off" pattern="[A-Za-z0-9_]{3,20}" required><button type="submit">send request</button></form>`;
     const F = U.fr;
     if (!F) return h + '<p class="k">loading…</p>';
-    if (!F.length) return h + '<p class="k">No friends yet. Friends see each other on the friends board and can challenge each other to ranked duels.</p>';
+    if (!F.length) return h + '<p class="k">No friends yet.</p>';
     return h + `<table class="lm-tab"><tbody>${F.map(f => `<tr><td>${esc(f.username)}</td><td>${f.state === 'accepted' ? (f.tcr != null ? 'TCR ' + f.tcr : 'unrated') : f.incoming ? 'wants to be your friend' : 'request sent'}</td><td>${f.state !== 'accepted' && f.incoming ? `<button data-fadd="${esc(f.username)}">accept</button> ` : ''}<button class="linkbtn" data-frm="${esc(f.username)}">${f.state === 'accepted' ? 'remove' : f.incoming ? 'decline' : 'cancel'}</button></td></tr>`).join('')}</tbody></table>`;
   }
   async function loadTab(){
@@ -211,7 +210,7 @@
   function localHTML(){
     const L = U.ctx.local ? U.ctx.local() : null;
     if (!L || !L.runs) return '';
-    return `<details class="how"><summary>unofficial history in this browser</summary><p class="k">${L.runs} earlier rated run${L.runs === 1 ? '' : 's'} computed in this browser${L.tcr != null ? ' (local TCR ' + Math.round(L.tcr) + ')' : ''}. These were never verified, so they are not and cannot be added to an official TCR.</p></details>`;
+    return `<details class="how"><summary>unofficial history in this browser</summary><p class="k">${L.runs} run${L.runs === 1 ? '' : 's'} from before accounts (not counted)</p></details>`;
   }
   async function onSubmit(f){
     const k = f.dataset.f; if (U.busy) return;
@@ -234,14 +233,14 @@
     if (b.dataset.pt){ U.pt = b.dataset.pt; U.msg = ''; paint(); b.focus && $('acctv').querySelector(`[data-pt="${U.pt}"]`)?.focus(); return loadTab() }
     if (b.dataset.lb){ U.lb = b.dataset.lb; return loadTab() }
     if (b.dataset.lbd){ U.lbd = b.dataset.lbd; return loadTab() }
-    if (b.dataset.duel){ const r = await U.ctx.queue(b.dataset.duel); return queued(r) }
-    if (b.dataset.tour){ U.back = null; return U.ctx.match(b.dataset.tour) }
+    if (b.dataset.duel){ const f = b.dataset.duel; return confirmTcr(async () => queued(await U.ctx.queue(f))) }
+    if (b.dataset.tour){ const t = b.dataset.tour; return confirmTcr(() => { U.back = null; U.ctx.match(t) }) }
     if (b.dataset.fadd){ await A().call('friend_add', {name: b.dataset.fadd}); return loadTab() }
     if (b.dataset.frm){ await A().call('friend_remove', {name: b.dataset.frm}); return loadTab() }
     const a = b.dataset.a; if (!a) return;
     if (a === 'close') return close();
     if (a === 'p-surv' || a === 'p-set'){ U.back = null; return U.ctx.play(a === 'p-set' ? 'set' : 'rated') }
-    if (a === 'p-duel') return queued(await U.ctx.queue(null));
+    if (a === 'p-duel') return confirmTcr(async () => queued(await U.ctx.queue(null)));
     if (a === 'p-cancel'){ U.ctx.queueStop(); U.queued = false; U.msg = 'Stopped searching.'; return paint() }
     if (a === 'aff-verify'){ const r = await A().call('aff_verify'); U.msg = r.status !== 200 ? 'It could not be checked right now.' : r.body.verified ? `Verified: ${r.body.affiliation}.` : 'Your sign-in address is not on the list of university domains.'; await A().init(); return paint() }
     if (a === 'aff-clear'){ await A().call('aff_clear'); U.msg = 'Removed.'; await A().init(); return paint() }
@@ -280,8 +279,7 @@
     $('gate').innerHTML = `<h2 id="gate-title">A verified account is required</h2>
       <p>A verified account is required. This mode contributes to your TeX Competitive Rating. Please register or sign in with a verified email address to participate in official competition.</p>
       ${note ? `<p class="k" role="status">${esc(note)}</p>` : ''}
-      <div class="lk-act">${st === 'username' ? '<button class="on" data-g="name">choose a username</button>' : st === 'closed' ? '' : `<button class="on" data-g="create" ${avail ? '' : 'disabled'}>Create free account</button><button data-g="signin" ${avail ? '' : 'disabled'}>Sign in</button>`}<button data-g="unrated" class="${st === 'closed' || !avail ? 'on' : ''}">Continue unrated</button></div>
-      <p class="k">Free: no adverts, subscriptions or paid tiers. Learning, practice and casual play never need an account.</p>`;
+      <div class="lk-act">${st === 'username' ? '<button class="on" data-g="name">choose a username</button>' : st === 'closed' ? '' : `<button class="on" data-g="create" ${avail ? '' : 'disabled'}>Create free account</button><button data-g="signin" ${avail ? '' : 'disabled'}>Sign in</button>`}<button data-g="unrated" class="${st === 'closed' || !avail ? 'on' : ''}">Continue unrated</button></div>`;
   }
   function onGate(e){
     const b = e.target.closest('button'); if (!b || !G) return;
@@ -295,6 +293,29 @@
     A().takeIntent(); G = null; U.back = null; U.msg = '';
     U.ctx.resume(x);
   }
-  const api = {init, open: (t, pt) => { if (pt) U.pt = pt; open(t); loadTab() }, close, gate, control, rankOf, rankName, matchFound, get gateOpen(){ return !!G }, gateKind: () => G && G.kind};
+  // A small reminder before anything that changes the TCR; "don't remind me again" is kept in this browser
+  const NOREMIND = 'ltx-tcr-noremind';
+  function confirmTcr(go){
+    let skip = !!(root.LTX_CONFIG && root.LTX_CONFIG.localRatedForTests);   // the old browser-only test engine: no reminder
+    try { skip = skip || localStorage.getItem(NOREMIND) === '1' } catch {}
+    if (skip) return go();
+    const old = document.querySelector('.tcrpop'); if (old) old.remove();
+    const back = document.activeElement, el = document.createElement('div');
+    el.className = 'tcrpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'tcrpop-t');
+    el.innerHTML = `<div class="card"><p id="tcrpop-t">This will count toward your TCR. Continue?</p>
+      <label><input type="checkbox" id="tcrpop-nr"> don't remind me again</label>
+      <div class="ctl"><button class="on" id="tcrpop-ok">continue</button><button id="tcrpop-no">cancel</button></div></div>`;
+    const done = ok => {
+      if (ok && el.querySelector('#tcrpop-nr').checked) try { localStorage.setItem(NOREMIND, '1') } catch {}
+      el.remove(); document.removeEventListener('keydown', key, true);
+      if (ok) go(); else if (back && back.focus) back.focus({preventScroll: true});
+    };
+    const key = e => { if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(false) }
+      else if (e.key === 'Enter' && e.target.id !== 'tcrpop-no' && e.target.id !== 'tcrpop-nr'){ e.preventDefault(); e.stopPropagation(); done(true) } };
+    el.addEventListener('click', e => { if (e.target === el) done(false); else if (e.target.id === 'tcrpop-ok') done(true); else if (e.target.id === 'tcrpop-no') done(false) });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(el); el.querySelector('#tcrpop-ok').focus({preventScroll: true});
+  }
+  const api = {confirmTcr, init, open: (t, pt) => { if (pt) U.pt = pt; open(t); loadTab() }, close, gate, control, rankOf, rankName, matchFound, get gateOpen(){ return !!G }, gateKind: () => G && G.kind};
   root.AcctUI = api;
 })(typeof self !== 'undefined' ? self : this);

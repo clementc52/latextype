@@ -146,7 +146,8 @@
   }
   async function findMatch(){
     if (needAccount(true, {disc: U.disc, ranked: true, find: true})) return;
-    U.screen = 'queue'; U.q = {disc: U.disc, since: Date.now(), s: null}; paint(); queueStep();
+    const go = () => { U.screen = 'queue'; U.q = {disc: U.disc, since: Date.now(), s: null}; paint(); queueStep() };
+    return root.AcctUI && root.AcctUI.confirmTcr ? root.AcctUI.confirmTcr(go) : go();
   }
   async function queueStep(){
     clearTimeout(U.qTimer); if (U.screen !== 'queue' || !U.q) return;
@@ -206,7 +207,7 @@
   function homeHTML(){
     const s = U.status, q = s?.queue || {}, M = MP();
     const card = d => `<button class="mx-card${U.disc === d ? ' on' : ''}" data-disc="${d}" aria-pressed="${U.disc === d}">${ICON[d]}<b>${DISC[d].name}</b><i>${DISC[d].motto}</i><span>${DISC[d].what}</span>
-      ${U.ranked ? `<em>${q[d] ? q[d] + ' searching' : 'nobody searching right now'}</em>` : ''}</button>`;
+      ${U.ranked && q[d] ? `<em>${q[d]} searching</em>` : ''}</button>`;
     const durs = U.disc === 'speed' ? M.SPEED.durations : U.disc === 'arena' ? M.ARENA.durations : null;
     const dur = U.ranked ? M.RANKED_CFG[U.disc].dur : U.set.dur || M.RANKED_CFG[U.disc].dur;
     const minP = M.minPlayers(U.disc, U.ranked), maxP = M.maxPlayers(U.disc, U.ranked);
@@ -215,13 +216,12 @@
       <div class="mx-row"><div class="btns mx-tog" role="group" aria-label="rules"><button data-rk="1" class="${U.ranked ? 'on' : ''}">ranked</button><button data-rk="0" class="${U.ranked ? '' : 'on'}">casual</button></div>
         ${durs ? `<label class="mx-sel">duration <select id="mx-dur" ${U.ranked ? 'disabled' : ''}>${durs.map(x => `<option value="${x}" ${x === dur ? 'selected' : ''}>${x >= 60 ? x / 60 + ' min' : x + ' s'}</option>`).join('')}</select></label>` : ''}
         ${U.disc === 'endurance' ? `<label class="mx-sel">difficulty <select id="mx-band" ${U.ranked ? 'disabled' : ''}>${Object.keys(M.ENDURANCE.bands).map(b => `<option ${b === (U.ranked ? M.ENDURANCE.defaultBand : U.set.band) ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}
-        <span class="k">players ${minP}–${maxP}${U.disc === 'arena' ? (U.ranked ? ' · ranked needs ' + minP + ' verified players' : ' · at least 4') : ''}</span></div>
-      <p class="k mx-note">${U.ranked ? 'Verified accounts · official TCR · standard settings · matched by rating' : 'Casual: no rating. Free account needed for server rooms; settings are yours.'}</p>
+        <span class="k">players ${minP}–${maxP}</span></div>
       <div class="mx-row">${U.ranked ? `<button class="on" id="mx-find">Find ${DISC[U.disc].name} match</button>` : `<button class="on" id="mx-create">Create room</button><label class="mx-sel">visibility <select id="mx-vis"><option value="public">public</option><option value="private">private</option></select></label>`}
         <button id="mx-browse">Browse rooms</button>
         <span class="mx-join"><input id="mx-code" maxlength="8" placeholder="room code" autocomplete="off" spellcheck="false" aria-label="room code"><button id="mx-joinb">Join</button></span></div>
       ${U.err ? `<p class="err" role="alert">${esc(U.err)}</p>` : ''}${U.msg ? `<p class="k" role="status">${esc(U.msg)}</p>` : ''}
-      <p class="k">${s ? `${s.online} in rooms now · ${s.playing} playing` : 'activity unavailable'} · <button class="linkbtn" id="mx-legacy">peer rooms without an account (unrated)</button></p>
+      <p class="k">${s && s.online ? `${s.online} in rooms · ${s.playing} playing · ` : ''}<button class="linkbtn" id="mx-legacy">play without an account</button></p>
       <details class="mx-how"><summary>how each discipline is scored</summary>${howHTML()}</details>`;
   }
   function howHTML(){
@@ -229,7 +229,7 @@
     return `<p><b>Speed.</b> Each expression is worth points fixed before the match from its difficulty (not from what you type: an equivalent or longer spelling earns the same). You move on the moment the server accepts your answer. Ranked: ${M.SPEED.rankedDur / 60} minutes. Ties: more solved, then who reached the score first.</p>
       <p><b>Endurance.</b> One difficulty for the whole match; each round everyone gets the same expression and the same deadline, which shrinks round by round. If every survivor misses the same round, nobody is out and a new expression is played at the same allowance. Players out in the same round are ordered by their total solving time.</p>
       <p><b>Arena.</b> Ten problems open for ${M.ARENA.durS / 60} minutes (ranked). The first three distinct players whose correct answer the server receives score 100 %, 70 % and 40 % of the problem's credit; after that the problem is exhausted. Order is by when the server received the answer, never by when it finished checking it.</p>
-      <p>Ranked results change your discipline rating (one update from the whole ranking, so a big match does not count as many duels) and, for Speed and Endurance, your TCR through the times of each expression. These rules were tuned with simulated players; real matches will be used to check them.</p>`;
+      <p>Ranked results change your discipline rating (one update from the whole ranking, so a big match does not count as many duels) and, for Speed and Endurance, your TCR through the times of each expression.</p>`;
   }
   function accountHTML(){
     return `${head('A free account is needed for server rooms')}<p>Casual rooms run on the game server, which needs to know who is in them. No rating changes in casual rooms, and accounts are free.</p>
@@ -238,9 +238,8 @@
   function queueHTML(){
     const q = U.q || {}, s = q.s || {}, M = MP(), d = q.disc || U.disc, wait = Math.round((Date.now() - (q.since || Date.now())) / 1000);
     return `${head(`${ICON[d]} Searching for a ranked ${DISC[d].name} match`)}
-      <p class="mx-big" role="status">${s.need ? `${s.need} more player${s.need > 1 ? 's' : ''} needed` : s.queued ? 'enough players: waiting a few seconds for more to join' : 'joining the queue…'}</p>
-      <p class="k">${s.waiting != null ? `${s.waiting} searching for ${DISC[d].name} · ${s.in_range} within ±${s.window} rating` : ''} · waiting ${wait} s · ranked minimum ${M.minPlayers(d, true)}</p>
-      <p class="k">Only real, verified players are matched. The rating range widens the longer you wait. You can keep waiting, cancel, or try another discipline.</p>
+      <p class="mx-big" role="status">${s.need ? `${s.need} more player${s.need > 1 ? 's' : ''} needed` : s.queued ? 'starting soon' : 'joining the queue…'}</p>
+      <p class="k">${s.waiting != null ? `${s.waiting} searching · ` : ''}${wait} s</p>
       ${q.err ? `<p class="err" role="alert">${esc(q.err)}</p>` : ''}
       <div class="mx-row"><button id="mx-qcancel">Cancel</button>${M.DISCIPLINES.filter(x => x !== d).map(x => `<button data-qswitch="${x}">Search ${DISC[x].name} instead</button>`).join('')}</div>`;
   }
@@ -266,7 +265,7 @@
     const link = location.origin + location.pathname + '#room=' + r.code;
     const settings = r.disc === 'endurance' ? `difficulty ${esc(r.cfg.band)}` : `${r.cfg.dur >= 60 ? r.cfg.dur / 60 + ' min' : r.cfg.dur + ' s'}`;
     return `${head(`${ICON[r.disc]} ${esc(r.name)}`)}
-      <p class="k">${DISC[r.disc].name} · ${r.ranked ? 'ranked · standard settings · official TCR' : 'casual · no rating'} · ${settings} · players ${minP}–${cap} · ${r.vis}</p>
+      <p class="k">${DISC[r.disc].name} · ${r.ranked ? 'ranked' : 'casual'} · ${settings} · players ${minP}–${cap} · ${r.vis}</p>
       <div class="mx-row">${r.ranked ? '' : `<span>code <b class="mx-code">${esc(r.code)}</b></span><button id="mx-copy">copy code</button><button id="mx-copylink" data-link="${esc(link)}">copy invite link</button>`}<span class="sp"></span><button id="mx-leave">leave</button></div>
       ${isHost && !r.ranked && (r.status === 'lobby') ? `<details class="mx-adv" open><summary>room settings (host)</summary><div class="mx-row">
         <label class="mx-sel">discipline <select id="mx-rdisc">${M.DISCIPLINES.map(d => `<option value="${d}" ${d === r.disc ? 'selected' : ''}>${DISC[d].name}</option>`).join('')}</select></label>
@@ -332,7 +331,7 @@
         ${waitDone ? `<div class="mx-wait"><p class="mx-big">Cleared round ${m.round}.</p><p class="k">${U.doneMs ? 'in ' + fmtS(U.doneMs) + ' s. ' : ''}Waiting for the others.</p></div>`
           : play ? input : me && !me.alive ? `<div class="mx-wait"><p class="mx-big">Out in round ${me.out}.</p><p class="k">You are now watching the rest of the match.</p>${!m.ranked && it ? `<div class="mx-eq">${it.html}</div>` : ''}</div>` : `<p class="k">You are watching.${m.ranked ? ' Expressions are hidden from spectators until the end.' : ''}</p>${!m.ranked && it ? `<div class="mx-eq">${it.html}</div>` : ''}`}</div>`;
     } else main = `<div class="mx-live"><div class="mx-top"><div class="mx-timer" id="mx-timer" role="timer"></div><div class="mx-stat" id="mx-stat"></div></div><div id="mx-boardw">${boardHTML(m)}</div>
-        ${play && it ? `<h3>problem ${'ABCDEFGHIJ'[U.cur]} · ${it.credit} credit${exhausted(U.cur) ? ' · exhausted (solving it still counts as solved, for no credit)' : ''}</h3>${(m.mine?.solved || []).includes(U.cur) ? '<p class="k">You solved this one.</p>' + (it.html ? `<div class="mx-eq">${it.html}</div>` : '') : input}`
+        ${play && it ? `<h3>problem ${'ABCDEFGHIJ'[U.cur]} · ${it.credit} credit${exhausted(U.cur) ? ' · exhausted' : ''}</h3>${(m.mine?.solved || []).includes(U.cur) ? '<p class="k">You solved this one.</p>' + (it.html ? `<div class="mx-eq">${it.html}</div>` : '') : input}`
           : `<p class="k">${amPlayer() ? 'You left this match.' : 'You are watching.'}${m.ranked && !amPlayer() ? ' Problems are hidden from spectators until the end.' : ''}</p>`}
         <p class="k">Alt+A … Alt+J or Alt+←/→ switch problems; drafts are kept.</p></div>`;
     return `${head(`${ICON[m.disc]} ${DISC[m.disc].name}${m.ranked ? ' · ranked' : ''}`)}<div class="mx-grid">${main}<aside class="mx-side" id="mx-side">${standingsHTML(m)}</aside></div>
@@ -364,11 +363,11 @@
   }
   function resultsHTML(){
     const m = U.v?.match; if (!m) return `${head('Results')}<p class="k">loading…</p>`;
-    if (m.status === 'finalizing' || !m.result) return `${head('Results')}<p class="mx-big" role="status">The server is computing the results…</p>`;
+    if (m.status === 'finalizing' || !m.result) return `${head('Results')}<p class="mx-big" role="status">results…</p>`;
     const res = m.result, me = res.order.find(r => r.uid === U.v.me), win = res.order.filter(r => r.place === 1).map(r => esc(r.name)).join(', ');
     const mine = U.result?.mine || {};
-    const tcr = mine.tcr ? `<p>TCR <b>${mine.tcr.before?.tcr ?? '—'}</b> → <b>${mine.tcr.after?.tcr}</b> <span class="k">(±${mine.tcr.after?.rd}, ${esc(mine.tcr.after?.status)}). Computed from the time you took on each expression; your place does not count twice.</span></p>` : res.ranked && res.disc === 'arena' ? '<p class="k">Arena changes your Arena rating only; the TCR uses timed expressions, which Arena does not have.</p>' : '';
-    const dr = mine.dr ? `<p>${DISC[res.disc].name} rating <b>${Math.round(mine.dr.before.mu)}</b> → <b>${Math.round(mine.dr.after.mu)}</b> <span class="k">(±${Math.round(2 * mine.dr.after.sigma)}). One update from the whole ranking of ${mine.dr.n} players: beating someone rated above you counts for more.</span></p>` : '';
+    const tcr = mine.tcr ? `<p>TCR <b>${mine.tcr.before?.tcr ?? '—'}</b> → <b>${mine.tcr.after?.tcr}</b></p>` : '';
+    const dr = mine.dr ? `<p>${DISC[res.disc].name} rating <b>${Math.round(mine.dr.before.mu)}</b> → <b>${Math.round(mine.dr.after.mu)}</b></p>` : '';
     let table;
     if (res.disc === 'speed') table = `<table class="mx-tbl"><thead><tr><th>#</th><th>player</th><th>score</th><th>solved</th></tr></thead><tbody>${res.order.map(r => `<tr class="${r.uid === U.v.me ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.name)}${r.left ? ' <span class="k">left</span>' : ''}</td><td>${r.score}</td><td>${r.solved}</td></tr>`).join('')}</tbody></table>`;
     else if (res.disc === 'endurance') table = `<table class="mx-tbl"><thead><tr><th>#</th><th>player</th><th>result</th><th>cleared</th><th>solving time</th></tr></thead><tbody>${res.order.map(r => `<tr class="${r.uid === U.v.me ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.name)}</td><td>${r.out == null ? 'last standing' : 'out in round ' + r.out + (r.why === 'left' ? ' (left)' : '')}</td><td>${r.solved}</td><td>${fmtS(r.cumMs)} s</td></tr>`).join('')}</tbody></table>`;
@@ -381,7 +380,7 @@
       ${x.cite?.aid ? `<p class="k">${esc(x.cite.title)}${x.cite.au ? ' — ' + esc(x.cite.au) : ''} · <a href="https://arxiv.org/abs/${encodeURIComponent(x.cite.aid)}" target="_blank" rel="noopener">arXiv:${esc(x.cite.aid)}</a>${x.cite.lic ? ' · ' + esc(x.cite.lic) : ''}</p>` : ''}</details>`).join('');
     return `${head(`${ICON[res.disc]} ${DISC[res.disc].name} results`)}
       <p class="mx-big">${me ? (me.place === 1 ? 'You won.' : `You finished ${me.place} of ${res.n}.`) : ''} Winner: ${win}.</p>${tcr}${dr}${extra}${table}
-      <h3>expressions</h3><p class="k">Every source and its paper, now that the match is over.</p>${review || '<p class="k">none</p>'}
+      <h3>expressions</h3>${review || '<p class="k">none</p>'}
       <div class="mx-row">${U.v.room.ranked ? `<button class="on" id="mx-again">Find another ${DISC[res.disc].name} match</button><button id="mx-leave">leave</button>` : `<button class="on" id="mx-lobby">Back to the lobby</button><button id="mx-leave">leave room</button>`}</div>`;
   }
 
