@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>try { const t = localStorage.getItem('ltx-theme'); if (t === 'light' || (!t && matchMedia('(prefers-color-scheme: light)').matches)) document.documentElement.dataset.theme = 'light' } catch {}</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111214'/%3E%3Ctext x='16' y='23.5' text-anchor='middle' font-family='Times New Roman,Times,serif' font-style='italic' font-size='26' fill='%23f2f2f2'%3E%CE%BA%3C/text%3E%3C/svg%3E">
-<title>\LaTeX\text{type}</title>
+<title>\LaTeX\text{type} · LaTeX typing game</title>
+<meta name="description" content="A free typing game for LaTeX. Type real equations from 98,018 arXiv papers, learn the commands step by step, and compete in rated modes. No account needed to learn or practise.">
+<link rel="canonical" href="https://clementc52.github.io/latextype/">
+<meta property="og:type" content="website"><meta property="og:url" content="https://clementc52.github.io/latextype/"><meta property="og:title" content="LaTeX type: a typing game for LaTeX">
+<meta property="og:description" content="A free typing game for LaTeX. Type real equations from 98,018 arXiv papers, learn the commands step by step, and compete in rated modes. No account needed to learn or practise."><meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"LaTeX type","url":"https://clementc52.github.io/latextype/","applicationCategory":"EducationalApplication","operatingSystem":"Any","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free typing game for LaTeX. Type real equations from 98,018 arXiv papers, learn the commands step by step, and compete in rated modes. No account needed to learn or practise."}</script>
 <meta name="claude:search" content="LaTeX typing game with a black and grey terminal look. Each round shows a rendered equation from a real arXiv paper, mostly from proofs, with its citation; the player types LaTeX that draws the same. Practice, timed compete, survival, private multiplayer rooms (timed and contest) and a learn mode of interactive lessons that take expressions apart construction by construction, click-a-piece hints, adaptive difficulty and shareable results. Like a typing test for math notation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;800&display=swap">
 <link rel="stylesheet" href="kx/katex.min.css">
-<link rel="stylesheet" href="vendor/driver/driver.css?v=20261220b">
+<link rel="stylesheet" href="vendor/driver/driver.css?v=20261220c">
 <style>
 :root{color-scheme:dark;--bg:#0a0a0b;--panel:#121214;--line:#232327;--dim:#80838a;--mid:#a6a9b0;--ink:#e2e3e6;--faint:#55585e;--hi:#ffffff;--err:#d65a4f;
  --t:255,255,255;--hover:#1c1c20;--scrim:rgba(5,5,6,.92);--on1:#26272b;--on2:#34363b;--on3:#3c3e43}
@@ -523,9 +528,9 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
    <li>Harder equations are worth more. Speed and accuracy both matter.</li>
    <li>A hint shows part of the source and lowers that equation's credit. The exact cost shows before you reveal anything.</li>
    <li>Skipping costs points and ends your streak. Solving in a row without hints builds a small streak bonus.</li>
-   <li>Compete is timed and ranked: no pasting. Survival gives each equation its own time limit that tightens as you go. Three mistakes are allowed and the fourth ends the run; skips and timeouts are mistakes, and hints are off.</li>
+   <li>Compete is timed: no pasting. Survival gives each equation its own time limit that tightens as you go. Three mistakes are allowed and the fourth ends the run; skips and timeouts are mistakes, and hints are off.</li>
    <li>Learn is untimed and unscored, on its own screen: lessons that take an expression apart construction by construction (explanation, an example you can edit, short exercises), then ask for the whole expression from memory and an unfamiliar one from a paper, and bring constructions back for review after a delay.</li>
-   <li>Scores are computed in your browser, so they are not verified.</li>
+   <li>Rated and ranked play is checked and timed by the game server. Practice, compete and casual runs are scored in your browser and count toward nothing.</li>
   </ul></details>
  </main>
 
@@ -533,6 +538,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
   <span id="bank">equation bank: loading</span>
   <button class="linkbtn" id="b-scan">scanlines: off</button>
   <button class="linkbtn" id="b-prof">profile &amp; data</button>
+  <span>A typing game for LaTeX: type equations from real arXiv papers, learn the commands, compete.</span>
   <span>source: LaTeX sources of arXiv papers (mostly proofs) via export.arxiv.org, plus abstract math from the arXiv metadata dataset. Every equation links to its paper. Thank you to arXiv for use of its open access interoperability.</span>
  </footer>
 </div>
@@ -578,40 +584,40 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
  </div>
 </div>
 
-<script src="kx/katex.min.js?v=20261220b"></script>
-<script src="tex.js?v=20261220b"></script>
-<script src="canon.js?v=20261220b"></script>
-<script src="eqv/eqv.js?v=20261220b"></script>
-<script src="fsm.js?v=20261220b"></script>
-<script src="clock.js?v=20261220b"></script>
-<script src="ident.js?v=20261220b"></script>
-<script src="match.js?v=20261220b"></script>
-<script src="calib.js?v=20261220b"></script>
-<script src="glicko2.js?v=20261220b"></script>
-<script src="tcr.js?v=20261220b"></script>
-<script src="tcr3.js?v=20261220b"></script>
-<script src="mp.js?v=20261220b"></script>
-<script src="rated.js?v=20261220b"></script>
-<script src="align.js?v=20261220b"></script>
-<script src="struct.js?v=20261220b"></script>
-<script src="review.js?v=20261220b"></script>
-<script src="tutor.js?v=20261220b"></script>
-<script src="curriculum.js?v=20261220b"></script>
-<script src="lesson.js?v=20261220b"></script>
-<script src="lessonui.js?v=20261220b"></script>
-<script src="contest.js?v=20261220b"></script>
-<script src="plrate.js?v=20261220b"></script>
-<script src="editor.js?v=20261220b"></script>
-<script src="config.js?v=20261220b"></script>
-<script src="account.js?v=20261220b"></script>
-<script src="acctui.js?v=20261220b"></script>
-<script src="mpui.js?v=20261220b"></script>
-<script src="vendor/driver/driver.js.iife.js?v=20261220b"></script>
-<script src="tour.js?v=20261220b"></script>
+<script src="kx/katex.min.js?v=20261220c"></script>
+<script src="tex.js?v=20261220c"></script>
+<script src="canon.js?v=20261220c"></script>
+<script src="eqv/eqv.js?v=20261220c"></script>
+<script src="fsm.js?v=20261220c"></script>
+<script src="clock.js?v=20261220c"></script>
+<script src="ident.js?v=20261220c"></script>
+<script src="match.js?v=20261220c"></script>
+<script src="calib.js?v=20261220c"></script>
+<script src="glicko2.js?v=20261220c"></script>
+<script src="tcr.js?v=20261220c"></script>
+<script src="tcr3.js?v=20261220c"></script>
+<script src="mp.js?v=20261220c"></script>
+<script src="rated.js?v=20261220c"></script>
+<script src="align.js?v=20261220c"></script>
+<script src="struct.js?v=20261220c"></script>
+<script src="review.js?v=20261220c"></script>
+<script src="tutor.js?v=20261220c"></script>
+<script src="curriculum.js?v=20261220c"></script>
+<script src="lesson.js?v=20261220c"></script>
+<script src="lessonui.js?v=20261220c"></script>
+<script src="contest.js?v=20261220c"></script>
+<script src="plrate.js?v=20261220c"></script>
+<script src="editor.js?v=20261220c"></script>
+<script src="config.js?v=20261220c"></script>
+<script src="account.js?v=20261220c"></script>
+<script src="acctui.js?v=20261220c"></script>
+<script src="mpui.js?v=20261220c"></script>
+<script src="vendor/driver/driver.js.iife.js?v=20261220c"></script>
+<script src="tour.js?v=20261220c"></script>
 <script>window.LTX_STANDALONE = 1</script>
-<script src="vendor/mqtt.min.js?v=20261220b"></script>
-<script src="relay.js?v=20261220b"></script>
-<script src="app.js?v=20261220b"></script>
+<script src="vendor/mqtt.min.js?v=20261220c"></script>
+<script src="relay.js?v=20261220c"></script>
+<script src="app.js?v=20261220c"></script>
 <div class="rv-pop" id="rv-pop" hidden role="tooltip"></div>
 </body>
 </html>
