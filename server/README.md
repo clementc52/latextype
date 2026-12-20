@@ -20,7 +20,8 @@ Status: **deployed 2026-12-18** to the Supabase project `vruywzqztbcuxfnadmro` (
 - Later deploys: TCR-3 (migration `20261218100000_tcr3`, ranked set, duels, tournaments, leaderboards) and multiplayer
   mp-1 (migrations `20261219000000_mp`, `20261219000100_mp_search_path`; Speed, Endurance, Arena, ranked queues,
   discipline ratings), and ux-2 (migration `20261220000000_user_search`: friend search over public profiles;
-  the global leaderboards can be read signed out). The `game` function's imports are pinned to the commit named in `functions/game/index.ts`.
+  the global leaderboards can be read signed out), and surv-2 (migration `20261221000000_surv2`: rated survival without a round cap, its sequence extended on
+  the server; records per timing rules). The `game` function's imports are pinned to the commit named in `functions/game/index.ts`.
 
 ## What is here
 

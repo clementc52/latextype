@@ -252,7 +252,7 @@
     const tOpen = tn && Date.parse(tn.start_at) - Date.now() < 10 * 60e3;
     let h = me ? `<div class="rk-sum"><span><b>${r && r.status !== 'unrated' ? rnum(r.tcr, r.status === 'provisional') : '–'}</b> TCR</span>${['speed', 'endurance', 'arena'].map(k => `<span><b>${D[k] ? rnum(D[k].mu, discProv(D[k])) : '–'}</b> ${DN[k]}</span>`).join('')}</div>` : '';
     h += `<h3>TCR <span class="k">your overall rating</span></h3><div class="rcs" data-tour="rk-tcr">
-      ${card('p-surv', ICON.surv, 'Rated survival', 'Each expression has its own clock. Three mistakes allowed.', lt('surv'), 'start', c.survival && left('surv'))}
+      ${card('p-surv', ICON.surv, 'Rated survival', 'The clock shrinks with every expression. Three mistakes allowed.', lt('surv'), 'start', c.survival && left('surv'))}
       ${card('p-set', ICON.set, 'Ranked set', 'Twenty expressions of rising difficulty.', lt('timed'), 'start', c.rated_set && left('timed'))}
       ${card('p-duel', ICON.duel, 'Ranked duel', 'One opponent of similar rating, the same ten expressions.', lt('match'), U.queued ? null : 'find match', c.ranked_duel && left('match'), U.queued ? '<button data-a="p-cancel">searching · cancel</button>' : '')}
       ${card('p-tourn', ICON.tourn, 'Tournaments', 'Everyone plays the same set at the same time.', tn ? `next: ${esc(when(tn.start_at))}${tn.players ? ' · ' + tn.players + ' joined' : ''}` : U.tn ? 'Wednesdays and Saturdays' : '', tOpen ? (tn.joined ? 'rejoin' : 'join') : null, c.tournaments, tOpen ? '' : `<button disabled>${tn ? 'opens 10 min before' : 'none scheduled'}</button>`)}

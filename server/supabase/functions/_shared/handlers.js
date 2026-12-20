@@ -16,7 +16,9 @@
  *
  * RATED MODES (all server-authoritative: the server chooses the expressions, keeps them secret until revealed one at a
  * time, times every expression with the database clock, checks every answer and computes the rating):
- *   surv   rated survival: adaptive difficulty, 3 lives, 5 a day
+ *   surv   rated survival (surv-2): one difficulty band (medium), the time allowance shrinks every expression by the
+ *          timing rule shared with multiplayer Endurance (mp.js timeLimit, no floor, no round cap), 3 mistakes allowed,
+ *          the 4th ends the run; 5 a day. The sequence is extended on the server before it runs out.
  *   timed  ranked timed set: a 20-expression parallel form (difficulty blueprint 10–86), no lives, 5 a day
  *   match  ranked duels (matchmaking by TCR, identical sequence for both players) and tournaments (scheduled,
  *          identical sequence for every entrant)
@@ -26,8 +28,8 @@
 (function (root) {
   'use strict';
   const VERSION = 'mp-1';
-  // must equal app.js CONFIG.survival (checked by server/test/server_unit.js)
-  const SURV = {lives: 3, d0: 12, dStep: 4, dMax: 96, band: 5, read: 2.5, allow0: 3.2, allowStep: .075, allowMin: 1.35};
+  // timing and band come from mp.js (MP.SURVIVAL); lives must equal app.js CONFIG.survival (checked by server_unit)
+  const SURV = {lives: 3, rules: 'surv-2', chunk: 40, extendAt: 10};
   const RATED = {perDay: 5, seqLen: 60, staleS: 120, graceMs: 1500, perBand: 40, excludeAttempts: 40};
   const TIMED = {n: 20, d0: 10, dStep: 4, band: 3, read: 2.5, allow: 2.4, perDay: 5};
   const MATCH = {n: 10, d0: 20, dStep: 5, band: 3, read: 2.5, allow: 2.2, perDay: 40, startMs: 8000, joinMs: 60000, slackMs: 30000,
@@ -39,9 +41,6 @@
     ranked_timed: false, ranked_contest: false, mp_rooms: true, mp_speed: true, mp_endurance: true, mp_arena: true, mp_ranked: true};
   const LIMITS = {answer: [60, 600], rated: [60, 60], account: [3600, 30], export: [3600, 5], learn: [60, 20], mm: [60, 90], read: [60, 120], social: [3600, 60], room: [60, 40], draft: [60, 40]};
 
-  const survTarget = k => Math.min(SURV.dMax, SURV.d0 + SURV.dStep * k);
-  const survAllow = k => Math.max(SURV.allowMin, SURV.allow0 - SURV.allowStep * k);
-  const survLimit = (T, k) => SURV.read + T * survAllow(k);
   const diff = T => Math.max(1, Math.min(99, Math.round(100 * (1 - Math.exp(-T / 25)))));
 
   class Fail extends Error { constructor(status, code){ super(code); this.status = status; this.code = code } }
@@ -69,7 +68,7 @@
     }
     async function limit(u, bucket){ const [w, n] = LIMITS[bucket]; if (!(await call('rl_hit', {p_user: u.id, p_bucket: bucket, p_window_s: w, p_max: n}))) throw new Fail(429, 'rate_limited') }
     const versions = mode => ({canon: game.TexCanon.CANON.version, tcr: T3.VERSION, items: T3.ITEMS, scale: T3.SCALE.version, ranks: T3.RANKS_VERSION,
-      rated: game.Rated.VERSION, server: VERSION, limits: mode === 'surv' ? 'surv-std-1' : mode === 'timed' ? 'timed-1' : 'match-1'});
+      rated: game.Rated.VERSION, server: VERSION, limits: mode === 'surv' ? SURV.rules : mode === 'timed' ? 'timed-1' : 'match-1'});
     const render = src => { try { return game.katex.renderToString(src, {displayMode: true, output: 'html', throwOnError: false, strict: 'ignore', trust: false}) } catch { return '' } };
 
     // ---------------------------------------------------------------- tcr-3 observations from a stored attempt
@@ -157,9 +156,23 @@
       return (await call('rated_candidates', {p_targets: targets, p_band: band, p_per: RATED.perBand, p_exclude: exclude})).map(r => ({e: r.src, T: r.t, h: r.h, sid: r.sid, id: r.sid}));
     }
     const seed = () => 'srv-' + (deps.random ? deps.random() : cryptoId());       // secret: never sent to the page
-    async function survSeq(uid){
-      const items = await pool([...new Set(Array.from({length: RATED.seqLen}, (_, k) => survTarget(k)))], SURV.band, uid);
-      return game.Rated.buildSequence(items, seed(), {diffOf: diff, target: survTarget, n: RATED.seqLen}).map((x, k) => ({sid: x.sid, src: x.e, t: x.T, h: x.h, lim: Math.round(survLimit(x.T, k) * 1000)}));
+    // rated survival: expressions of the rated band only; expression k (from 0) gets the deadline of round k + 1
+    const survBand = () => { const [lo, hi] = game.MP.SURVIVAL.bands[game.MP.SURVIVAL.ratedBand], a = diff(lo), b = diff(hi); return {lo, hi, target: Math.round((a + b) / 2), band: Math.max(1, Math.ceil((b - a) / 2))} };
+    async function survSeq(uid, from = 0, n = RATED.seqLen, avoid = []){
+      const B = survBand(), exclude = uid ? await call('recent_sids', {p_user: uid, p_attempts: RATED.excludeAttempts}) || [] : [];
+      const rows = (await call('rated_candidates', {p_targets: [B.target], p_band: B.band, p_per: Math.ceil(n * 2.5), p_exclude: [...exclude, ...avoid]}))
+        .filter(r => r.t >= B.lo - .5 && r.t <= B.hi + .5).map(r => ({e: r.src, T: r.t, h: r.h, sid: r.sid, id: r.sid}));
+      return game.Rated.buildSequence(rows, seed(), {diffOf: diff, target: () => B.target, n, band: B.band})
+        .map((x, i) => ({sid: x.sid, src: x.e, t: x.T, h: x.h, lim: Math.round(game.MP.survivalDeadline(x.T, from + i + 1) * 1000)}));
+    }
+    // no round cap: after an expression is settled (between expressions, never on a clock), a survival run near the end
+    // of its sequence gets more expressions appended
+    async function survExtend(uid, attempt, mode, s){
+      if (mode !== 'surv' || !s.settled || s.over) return;
+      const seq = (((await call('attempt_obs', {p_user: uid, p_attempt: attempt}) || [])[0] || {}).seq || []);
+      if (seq.length - s.k > SURV.extendAt) return;
+      const more = await survSeq(uid, seq.length, SURV.chunk, seq.map(x => x.sid));
+      if (more.length) await call('extend_attempt_seq', {p_user: uid, p_attempt: attempt, p_more: more});
     }
     async function formSeq(C, uid){
       const target = k => Math.min(96, C.d0 + C.dStep * k);
@@ -269,6 +282,7 @@
         const claim = verdict === 'ambiguous' && req.body.final === true ? 'void' : 'answer';
         const s = await call('settle', {p_user: u.id, p_attempt: req.body.attempt, p_k: it.k, p_claim: claim, p_ok: verdict === 'accept', p_grace_ms: RATED.graceMs, p_lives: it.mode === 'surv' ? SURV.lives : 9999});
         if (s.settled && verdict === 'accept') await integrity(u, req.body.attempt, it.k, src, s.ms, req.body.ks);
+        await survExtend(u.id, req.body.attempt, it.mode, s).catch(() => null);
         return {...s, verdict, ...(s.settled ? {item: await cite(it.sid)} : {}), ...(s.over ? {result: await rate(u.id, req.body.attempt, 'ended')} : {})};
       },
       async rated_skip(req){ return settleClaim(req, 'skip') },
@@ -333,6 +347,7 @@
       const u = await auth(req); await limit(u, 'answer');
       const it = await call('reveal', {p_user: u.id, p_attempt: req.body.attempt});
       const s = await call('settle', {p_user: u.id, p_attempt: req.body.attempt, p_k: +req.body.k, p_claim: claim, p_ok: false, p_grace_ms: RATED.graceMs, p_lives: it.mode === 'surv' ? SURV.lives : 9999});
+      await survExtend(u.id, req.body.attempt, it.mode, s).catch(() => null);
       return {...s, ...(s.settled ? {item: await cite(it.sid)} : {}), ...(s.over ? {result: await rate(u.id, req.body.attempt, 'ended')} : {})};
     }
     // req = {headers, body}; returns {status, body}
@@ -345,6 +360,6 @@
     return {handle, ops, rate, recompute, obsOf, mp, applyObs};
   }
   function cryptoId(){ const a = new Uint8Array(16); (root.crypto || require('crypto').webcrypto).getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join('') }
-  const api = {VERSION, SURV, RATED, TIMED, MATCH, TOURN, CAPS, LIMITS, make, survLimit, survTarget, diff};
+  const api = {VERSION, SURV, RATED, TIMED, MATCH, TOURN, CAPS, LIMITS, make, diff};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GameHandlers = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

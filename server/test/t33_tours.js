@@ -123,7 +123,7 @@ const SB = 'https://emulated-project.supabase.co';
   ok('survival, first time: its own walkthrough', x.on, JSON.stringify(x));
   await a.click('.driver-popover-close-btn'); await W(500);
   let t2 = await tours(a);
-  ok('closing it stores "dismissed" for survival only; compete stays done', t2['survival@1']?.st === 'dismissed' && t2['compete@1']?.st === 'done', JSON.stringify(t2));
+  ok('closing it stores "dismissed" for survival only; compete stays done', t2['survival@2']?.st === 'dismissed' && t2['compete@1']?.st === 'done', JSON.stringify(t2));
   await mode(a, 'compete'); await mode(a, 'survival'); await W(300);
   x = await pop(a);
   ok('re-entering modes shows nothing again', !x.on, JSON.stringify(x));

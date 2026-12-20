@@ -44,8 +44,8 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
 
   // ---------------------------------------------------------------- configuration drift
   const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
-  const sv = /survival: \{lives: (\d+), d0: (\d+), dStep: (\d+), dMax: (\d+), band: (\d+), read: ([\d.]+), allow0: ([\d.]+), allowStep: ([\d.]+), allowMin: ([\d.]+)/.exec(app);
-  ok('server survival limits equal the page\'s (app.js CONFIG.survival)', sv && [H.SURV.lives, H.SURV.d0, H.SURV.dStep, H.SURV.dMax, H.SURV.band, H.SURV.read, H.SURV.allow0, H.SURV.allowStep, H.SURV.allowMin].join() === sv.slice(1).map(Number).join());
+  const sv = /survival: \{lives: (\d+),/.exec(app);
+  ok('(ported: surv-2) server survival lives equal the page\'s; timing comes from mp.js on both sides', sv && +sv[1] === H.SURV.lives && G.MP.SURVIVAL.lives === H.SURV.lives && /MPRules\.survivalDeadline/.test(app));
   ok('server daily allowance equals the page\'s (CONFIG.rated.perDay)', new RegExp(`rated: \\{perDay: ${H.RATED.perDay}\\b`).test(app));
   const shared = ['tcr.js', 'tcr3.js', 'rated.js', 'canon.js', 'eqv/eqv.js', 'glicko2.js'].filter(f => fs.readFileSync(path.join(ROOT, f), 'utf8') !== fs.readFileSync(path.join(ROOT, 'server/supabase/functions/_shared/game', path.basename(f)), 'utf8'));
   ok('the Edge Function bundles the same game modules as the page (tools/server/sync_shared.js)', !shared.length, shared.join(' '));
@@ -131,6 +131,24 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   ok('the fourth miss ends the run on the server and rates it', last.over === true && last.result && last.result.applied === true);
   ok('after the end nothing more can be revealed', (await req(A.tok, {op: 'rated_next', attempt: st2})).body.error === 'attempt_over');
 
+  // surv-2: one band, Endurance's timing without floor, versioned, extended before it runs out
+  const sq = (await db.query('select seq, versions from public.rated_attempts where id = $1', [st2])).rows[0], [blo, bhi] = G.MP.SURVIVAL.bands[G.MP.SURVIVAL.ratedBand];
+  ok('surv-2: every expression of a rated survival run is from the rated band (medium)', sq.seq.every(x => x.t >= blo - .5 && x.t <= bhi + .5), sq.seq.map(x => x.t).slice(0, 8).join(','));
+  ok('surv-2: expression k gets the shared deadline of round k + 1 (mp.js survivalDeadline)', sq.seq.every((x, k) => x.lim === Math.round(G.MP.survivalDeadline(x.t, k + 1) * 1000)));
+  ok('surv-2: deadlines shrink relative to each expression\'s calibrated time, below the old 1.35 floor by round 30', sq.seq.every((x, k) => k === 0 || x.lim / (x.t + G.MP.R0) < sq.seq[k - 1].lim / (sq.seq[k - 1].t + G.MP.R0)) && sq.seq[29].lim / 1000 / (sq.seq[29].t + G.MP.R0) < .5);
+  ok('surv-2: the attempt records its timing rules (versions.limits)', sq.versions.limits === 'surv-2');
+  const st5 = (await req(A.tok, {op: 'rated_start'})).body.attempt;
+  await db.query(`update public.rated_attempts set seq = (select jsonb_agg(x order by i) from jsonb_array_elements(seq) with ordinality s(x, i) where i <= 6) where id = $1`, [st5]);
+  await req(A.tok, {op: 'rated_next', attempt: st5}); const ex = (await req(A.tok, {op: 'rated_skip', attempt: st5, k: 0})).body;
+  const sq5 = (await db.query('select seq from public.rated_attempts where id = $1', [st5])).rows[0].seq;
+  ok('surv-2: no round cap: a run near the end of its sequence is extended on the server after the expression settles', ex.settled && !ex.over && sq5.length === 6 + H.SURV.chunk, sq5.length);
+  ok('surv-2: appended expressions continue the round count and never repeat one of the run', sq5.slice(6).every((x, i) => x.lim === Math.round(G.MP.survivalDeadline(x.t, 7 + i) * 1000)) && new Set(sq5.map(x => x.sid)).size === sq5.length);
+  ok('surv-2: extension is service-only', /permission denied/.test((await asUser(A.id, 'authenticated', `select public.extend_attempt_seq('${A.id}', '${st5}', '[]')`)).err || ''));
+  await req(A.tok, {op: 'rated_finish', attempt: st5, end: 'abandoned'});
+  await db.query(`insert into public.rated_attempts (user_id, state, seq, versions, mode, k, miss) values ($1, 'completed', '[]', '{"limits": "surv-std-1"}', 'surv', 60, 4)`, [A.id]);
+  const rec = (await req(A.tok, {op: 'me'})).body.records;
+  ok('surv-2: records under the earlier rules are kept apart (best_surv_v1), never mixed into the surv-2 best', rec.best_surv_v1 === 56 && rec.best_surv !== 56 && rec.surv_rules === 'surv-2', JSON.stringify({b: rec.best_surv, v1: rec.best_surv_v1}));
+
   // stale: the page closed mid-run -> the next start finalizes it as abandoned first
   const st3 = (await req(A.tok, {op: 'rated_start'})).body.attempt;
   await req(A.tok, {op: 'rated_next', attempt: st3});
@@ -140,7 +158,9 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   ok('a run abandoned by closing the page is finalized (abandoned, rated) before the next one starts', st4.status === 200 && s3.state === 'abandoned' && s3.rated, JSON.stringify(s3));
   await req(A.tok, {op: 'rated_finish', attempt: st4.body.attempt, end: 'abandoned'});
   await req(A.tok, {op: 'rated_start'}).then(r => req(A.tok, {op: 'rated_finish', attempt: r.body.attempt, end: 'abandoned'}));
-  ok('daily allowance enforced on the server (429 daily_limit after 5)', (await req(A.tok, {op: 'rated_start'})).body.error === 'daily_limit');
+  for (let i = 0; i < H.RATED.perDay; i++){ const r = await req(A.tok, {op: 'rated_start'}); if (r.status !== 200) break; await req(A.tok, {op: 'rated_finish', attempt: r.body.attempt, end: 'abandoned'}) }
+  const nToday = (await db.query(`select count(*)::int n from public.rated_attempts where user_id = $1 and mode = 'surv'`, [A.id])).rows[0].n;
+  ok(`(ported: surv-2) daily allowance enforced on the server (429 daily_limit after ${H.RATED.perDay})`, nToday === H.RATED.perDay && (await req(A.tok, {op: 'rated_start'})).body.error === 'daily_limit', nToday);
   const seqs = (await db.query('select seq from public.rated_attempts where user_id = $1 order by created_at', [A.id])).rows.map(r => r.seq.map(x => x.sid));
   ok('no expression repeats across a player\'s rated attempts', new Set(seqs.flat()).size === seqs.flat().length, `${seqs.length} attempts`);
   const voided = (await db.query(`select kind from public.rating_events where user_id = $1 order by id`, [A.id])).rows.map(r => r.kind);

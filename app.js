@@ -12,7 +12,8 @@ const APP_URL = window.claude && !window.claude.standalone ? 'https://claude.ai/
 // ---------------------------------------------------------------- config
 const CONFIG = {
   score: {base0: 0, baseK: 4, read: 1.5, dDiv: 400, speedMin: .4, speedMax: 2, accExp: 2, hintExp: 1.5, streakStep: .01, streakCap: 20, skipFrac: .2, pasteJump: 12},
-  survival: {lives: 3, d0: 12, dStep: 4, dMax: 96, band: 5, read: 2.5, allow0: 3.2, allowStep: .075, allowMin: 1.35, gap: 900},
+  // survival surv-2: timing and bands are mp.js MPRules.SURVIVAL (shared with multiplayer Endurance); gap = pause after a miss
+  survival: {lives: 3, gap: 300},
   irt:   {scale: 14, target: .8, explore: .12, noise: .03, vMin: .05, vMax: 4, prior: {th: 0, v: 2.25},
           surgeAfter: 3, surgeV: .6, surgeY: .85, surgeStep: .35, surgeCap: 1.2, slumpY: .3, slumpStep: .2, sdPenalty: .3, windowD: 4, recentPapers: 30, thMin: -5, thMax: 5.5},
   mp:    {countdown: 3000, inviteMin: 15, hostGone: 5000, idle: 20000, rate: {n: 6, perMs: 10 * 60e3}, hb: 2500, capDefault: 8, perOpp7: 6, contestTimes: [300, 600, 1200], timedTimes: [60, 120, 300], perOpp: 3, maxE: .95, grace: 30000, escrowMs: 20 * 60e3},
@@ -25,7 +26,7 @@ const CONFIG = {
 let store = {}; try { store = JSON.parse(localStorage.getItem('texterm') || '{}') } catch {}
 const save = () => { try { localStorage.setItem('texterm', JSON.stringify(store)) } catch {} };
 const old = store.cfg2 || {};
-const cfg = Object.assign({mode: old.mode === 'copy' ? 'learn' : 'practice', diff: /^(any|easy|medium|hard|brutal)$/.test(old.len) ? old.len : 'any', n: old.n || '10', time: '60', scan: false, field: 'all', sfmt: 'standard'}, store.cfg3 || {});
+const cfg = Object.assign({mode: old.mode === 'copy' ? 'learn' : 'practice', diff: /^(any|easy|medium|hard|brutal)$/.test(old.len) ? old.len : 'any', n: old.n || '10', time: '60', scan: false, field: 'all', sfmt: 'standard', sband: 'medium'}, store.cfg3 || {});
 /* v9: copy mode is retired (learn shows the source and covers its purpose). Stored settings that chose copy move to
  * learn; copy-mode records are archived as they were, never merged into typed (blind) records. */
 function migrateV9(){
@@ -204,8 +205,19 @@ function adaptiveTargetD(m){
   return Math.max(1, Math.min(99, 50 + C.scale * b));
 }
 const recentPapers = [];
+// survival: any expression of the run's band (corpus time T within the band), none from a recently used paper
+function pickBand([lo, hi]){
+  for (let k = 0; k < 4000 && pool.length; k++){
+    const i = Math.random() * pool.length | 0, x = pool[i];
+    if (x.T < lo || x.T > hi || recentPapers.includes(x.p[0])) continue;
+    pool[i] = pool[pool.length - 1]; pool.pop();
+    recentPapers.push(x.p[0]); if (recentPapers.length > CONFIG.irt.recentPapers) recentPapers.shift();
+    return x;
+  }
+  return null;
+}
 function pickAdaptive(m, target){
-  const want = target ?? adaptiveTargetD(m), win = target == null ? CONFIG.irt.windowD : CONFIG.survival.band; let best = null, bestDist = 1e9;
+  const want = target ?? adaptiveTargetD(m), win = CONFIG.irt.windowD; let best = null, bestDist = 1e9;
   for (let k = 0; k < 3000 && pool.length; k++){
     const i = Math.random() * pool.length | 0, x = pool[i], dd = Math.abs(diff(x.T) - want);
     if (recentPapers.includes(x.p[0])) continue;
@@ -241,7 +253,7 @@ let cur = null, pos = 0, errAt = -1, started = 0, keys = 0, errs = 0, targetHTML
 let round = null, streak = 0, lastMsg = '', nextItem = null, seed = 0;
 let pasted = false, lastLen = 0, typed = 0;
 const newRound = () => ({list: [], chars: 0, net: 0, entered: 0, deleted: 0, ms: 0, ok: 0, bad: 0, hints: 0, info: 0, skips: 0, solved: 0, pts: 0, core: 0, base: 0, irt0: null, seed, class: classKey(), t0: 0,
-  sv: surv() ? {k: 0, miss: 0, maxD: 0, due: 0, lim: 0, fmt: cfg.sfmt} : null});
+  sv: surv() ? {k: 0, miss: 0, maxD: 0, due: 0, lim: 0, fmt: cfg.sfmt, band: runBand(), rules: SVR().version} : null});
 
 // ---------------------------------------------------------------- hints: source map + information model
 let A = null, info = null, revealed = null, hintMode = false, sel = -1, mapOK = false, revealedList = [];
@@ -372,12 +384,17 @@ const freeze = () => ({mode: cfg.mode, diff: diffSetting(), im: im(), time: time
   hints: hintsAllowed() ? 'on' : 'off', ranked: ranked(), competitive: competitiveSolo() || cfg.mode === 'multi', cls: classKey(),
   scoring: SCORING_VERSION, canon: window.TexCanon?.CANON.version || '', calib: CAL_VERSION, corpus: corpusId(),
   player: uname(), uid: LB.uid || null, sid: SID, field: casualMode() ? cfg.field : 'all', cons: !!store.cons && soloFilter(),
-  contest: contestMode() ? {np: +room().cfg.np || 5} : null, sfmt: surv() ? cfg.sfmt : null, survModel: surv() && cfg.sfmt === 'personal' ? survModelNow() : null, rated: surv() && RATED_FMT.has(cfg.sfmt), srvMode: surv() && RATED_FMT.has(cfg.sfmt) ? (cfg.sfmt === 'set' ? 'timed' : cfg.sfmt === 'match' ? 'match' : 'surv') : null});
+  contest: contestMode() ? {np: +room().cfg.np || 5} : null, sfmt: surv() ? cfg.sfmt : null, sband: surv() ? runBand() : null, survModel: surv() && cfg.sfmt === 'personal' ? survModelNow() : null, rated: surv() && RATED_FMT.has(cfg.sfmt), srvMode: surv() && RATED_FMT.has(cfg.sfmt) ? (cfg.sfmt === 'set' ? 'timed' : cfg.sfmt === 'match' ? 'match' : 'surv') : null});
 const RATED_FMT = new Set(['rated', 'set', 'match']);
 const runLives = () => runCfg?.srvMode && runCfg.srvMode !== 'surv' ? Infinity : CONFIG.survival.lives;
 // personal survival limits come from the player's own completion-time model, fitted once and frozen for the whole run
-function survModelNow(){ const m = Calib.fit((store.obs || []).filter(o => o.im === 'blind')); return Object.freeze({...m, version: Calib.VERSION + '/' + Calib.SURV.version}) }
-const runLimit = (T, k) => runCfg?.survModel ? Calib.personalLimit(runCfg.survModel, T, k) : survLimit(T, k);
+function survModelNow(){ const m = Calib.fit((store.obs || []).filter(o => o.im === 'blind')); return Object.freeze({...m, version: Calib.VERSION + '/surv-p-2'}) }
+// personal timing (surv-p-2): the same shrinking allowance, applied to the player's own predicted median time instead
+// of the corpus time, so the run measures how long they last against themselves
+const personalLimit = (m, T, k) => window.MPRules.allowance(k + 1, SVR().schedule) * (Calib.quantile(m, T, 0.5) + window.MPRules.R0);
+const runLimit = (T, k) => runCfg?.survModel ? personalLimit(runCfg.survModel, T, k) : survLimit(T, k);
+// the band of a survival run: rated runs always use the rated band, so their records stay comparable
+const runBand = () => RATED_FMT.has(cfg.sfmt) ? SVR().ratedBand : SVR().bands[cfg.sband] ? cfg.sband : SVR().defaultBand;
 const corpusId = () => (man && (man.digest || 'count:' + man.count) + (CONFIG.corpus.conservativeOnly ? '+cons' : '')) || '';
 function hintsAllowed(){ if (surv()) return false; if (cfg.mode === 'multi' && room()?.cfg.hints === 'off') return false; return true }
 G.on(({to}) => { document.body.dataset.state = to; if (!G.inRun()) { stopTicker() } });
@@ -471,17 +488,19 @@ const competitive = () => cfg.mode === 'compete' || cfg.mode === 'survival' || c
 async function draw(){
   if (nextItem) return nextItem();
   if (pool.length < 4000) poolMore();
-  const want = runCfg.mode === 'survival' ? survTarget(round.sv.k) : null;
-  let x = pickAdaptive(runCfg.im, want);
-  if (!x){ await poolMore(); x = pickAdaptive(runCfg.im, want) }
-  for (let k = 0; k < 40 && x && runCfg.competitive && (!x.h || x.q); k++) x = pickAdaptive(runCfg.im, want);   // unsupported notation never enters competition
+  const band = runCfg.mode === 'survival' ? survBand(runCfg.sband) : null, pick = () => band ? pickBand(band) : pickAdaptive(runCfg.im, null);
+  let x = pick();
+  for (let k = 0; k < 4 && !x && poolOrder.length; k++){ await poolMore(); x = pick() }
+  for (let k = 0; k < 40 && x && runCfg.competitive && (!x.h || x.q); k++) x = pick();   // unsupported notation never enters competition
   return x;
 }
-// ---- survival: difficulty climbs every equation; each equation's limit is its own model time × a shrinking allowance,
-// so a long draw brings a proportionally longer limit and the run is decided by skill rather than by the draw.
-const survTarget = k => Math.min(CONFIG.survival.dMax, CONFIG.survival.d0 + CONFIG.survival.dStep * k);
-const survAllow = k => Math.max(CONFIG.survival.allowMin, CONFIG.survival.allow0 - CONFIG.survival.allowStep * k);
-const survLimit = (T, k) => CONFIG.survival.read + T * survAllow(k);
+// ---- survival (surv-2): difficulty stays inside one band; expression k (from 0) gets the deadline of round k + 1 of the
+// timing rule shared with multiplayer Endurance: allowance × (T + r0), where T is the expression's calibrated corpus
+// time, so a longer draw brings a proportionally longer limit. The allowance shrinks every expression, a miss resets
+// nothing, and it has no floor: every run ends.
+const SVR = () => window.MPRules.SURVIVAL;
+const survBand = b => SVR().bands[b] || SVR().bands[SVR().defaultBand];
+const survLimit = (T, k) => window.MPRules.survivalDeadline(T, k + 1);
 function timeout(){
   if (G.state !== 'ACTIVE') return;
   $('stage').classList.add('skipped'); $('msg').textContent = cur.srv ? 'time · the source appears below once the server confirms' : 'time · answer: ' + cur.t; if (!cur.srv) offerReport();
@@ -526,8 +545,9 @@ async function present(){
   tick();
 }
 function shake(){ const st = $('stage'); st.classList.remove('shk'); void st.offsetWidth; st.classList.add('shk') }
-const tagText = () => cur ? (cur.srv ? `${tier(cur.D)} · ${SRV.label}` + (SRV.n && SRV.mode !== 'surv' ? ` · ${round.sv.k + 1} / ${SRV.n}` : ` · ${round.sv.k + 1}`) + srvVs()
-  : `${tier(cur.D)} · ${KIND[cur.k] || ''}` + (round?.sv ? ` · ${round.sv.k + 1}` : '')) : '';
+const tagLvl = () => round?.sv?.band && (!cur.srv || SRV.mode === 'surv') ? round.sv.band : tier(cur.D);
+const tagText = () => cur ? (cur.srv ? `${tagLvl()} · ${SRV.label}` + (SRV.n && SRV.mode !== 'surv' ? ` · ${round.sv.k + 1} / ${SRV.n}` : ` · ${round.sv.k + 1}`) + srvVs()
+  : `${tagLvl()} · ${KIND[cur.k] || ''}` + (round?.sv ? ` · ${round.sv.k + 1}` : '')) : '';
 function setProgress(now){
   const N = runCfg ? runCfg.n : roundN(), i = round ? round.list.length : 0;
   if (runCfg?.mode === 'survival' || (!runCfg && surv())) return;
@@ -731,7 +751,7 @@ function finish(kind, at){
     const sv = round.sv; sv.k++;
     if (kind === 'solved') sv.maxD = Math.max(sv.maxD, cur.D); else if (!(cur.srv && cur.srvK <= SRV.settled)) sv.miss++;   // the server's count is already in
     if (sv.miss > runLives()) over = true;
-    if (cur.srv && SRV.n && sv.k >= SRV.n) over = true;
+    if (cur.srv && SRV.n && SRV.mode !== 'surv' && sv.k >= SRV.n) over = true;   // a survival run has no last expression
   }
   if (runCfg.contest){ const nx = ctNext(); if (nx < 0) over = true; else CT.cur = nx; ctRender() }
   save(); upd(); mpProgress();
@@ -780,7 +800,7 @@ function upd(){
   $('s-pts').textContent = round.pts.toLocaleString(); $('s-rat').textContent = round.base ? performance_() : '–';
   $('s-wpm').textContent = wpm(); $('s-acc').textContent = accP() + '%';
   $('s-done').textContent = round.solved; $('s-str').textContent = streak;
-  if (round.sv){ $('s-life').textContent = runLives() === Infinity ? String(round.sv.miss) : `${round.sv.miss}/${runLives()}`; const b = store.surv.best; $('s-best').textContent = b ? b.c : '–' }
+  if (round.sv){ $('s-life').textContent = runLives() === Infinity ? String(round.sv.miss) : `${round.sv.miss}/${runLives()}`; const b = curBook().best; $('s-best').textContent = b ? b.c : '–' }
   else { const pb = pbOf(round.class); $('s-best').textContent = pb ? pb.pts.toLocaleString() : '–' }
 }
 
@@ -813,11 +833,11 @@ function end(){
   const verified = false;   // no backend: all scores are computed in this browser
   lastResult = {key, pts: round.pts, perf: performance_(), net: netWpm(), wpm: w, acc: a, solved: round.solved, skips: round.skips, hints: round.hints,
     infoAvg: round.list.length ? round.info / round.list.length : 0, secs, nb, hardest, lvl, seed: round.seed, verified,
-    competitive: runCfg.ranked, place: null, sv: sv ? {c: round.solved, n: sv.k, reach: tier(sv.maxD || 1)} : null};
+    competitive: runCfg.ranked, place: null, sv: sv ? {c: round.solved, n: sv.k, reach: sv.band || tier(sv.maxD || 1)} : null};
   if (round.list.length) { store.hist = [...(store.hist || []), {at: Date.now(), m: runCfg.mode, wpm: w, net: netWpm(), acc: a, pts: round.pts, perf: performance_(), n: round.solved, v: SCORING_VERSION, k: key}].slice(-200); save() }
   $('r-title').textContent = sv && runCfg.srvMode === 'timed' ? `ranked set: ${round.solved} of ${round.list.length} solved` : sv && runCfg.srvMode === 'match' ? `ranked duel: ${round.solved} of ${round.list.length} solved` : sv ? `run over: ${round.solved} cleared` : runCfg.mode === 'multi' ? 'match complete' : runCfg.mode === 'compete' ? 'time\'s up' : 'round complete';
   $('r-sub').textContent = (nb ? (sv ? (runCfg.rated ? 'best rated run · ' : 'new personal best · ') : `new personal best: ${round.pts.toLocaleString()} pts · `) : '') + key + (lvl ? ` · adaptive level ${lvl[0]} → ${lvl[1]}` : '')
-    + (sv ? ` · reached ${tier(sv.maxD || 1)} · ${sv.miss > runLives() ? 'four mistakes' : 'ended'}` : '')
+    + (sv ? ` · ${sv.band || tier(sv.maxD || 1)} · ${sv.miss > runLives() ? 'four mistakes' : 'ended'}` : '')
     + (!sv && runCfg.mode === 'compete' ? typicalText(key) : '');
   $('rw-hint').hidden = !!sv; $('rw-skip').firstChild.textContent = sv ? 'mistakes' : 'skipped';
   $('r-pts').textContent = round.pts.toLocaleString(); $('r-rat').textContent = performance_();
@@ -891,7 +911,7 @@ function renderLongCharts(){
   const roll = H.map((h, i) => { const w = H.slice(Math.max(0, i - 9), i + 1); return [i + 1, w.reduce((a, b) => a + b.perf, 0) / w.length] });
   const rh = (RT.doc?.hist || []).map((x, i) => [i + 1, x.rating]);
   const band = (RT.doc?.hist || []).filter(x => x.rd != null).map((x, i) => [i + 1, x.rating - 2 * x.rd, x.rating + 2 * x.rd]);
-  const surv = (store.surv.log || []).map((r, i) => [i + 1, r.c]);
+  const surv = (store.sv2?.log || []).filter(r => r.f !== 'rated').map((r, i) => [i + 1, r.c]);
   const cmds = Object.entries(store.cmd || {}).filter(([c, v]) => v[0] >= 3 && man.rare[c] != null).map(([c, v]) => [man.rare[c], v[1] / v[0] / 1000]);
   const m = Calib.fit(O.filter(o => o.im === 'blind'));
   return LEGEND + '<div class="charts">'
@@ -915,7 +935,7 @@ function shareText(){
   const r = lastResult; if (!r) return '';
   const h = r.hardest, ch = challengeHash();
   const L = [`${APP} · ${r.key}${r.competitive ? ' (local, unverified)' : ''}`];
-  if (r.sv) L.push(`survival: ${r.sv.c} cleared of ${r.sv.n} · reached ${r.sv.reach}`);
+  if (r.sv) L.push(`survival: ${r.sv.c} cleared of ${r.sv.n} · ${r.sv.reach}`);
   L.push(`${r.pts.toLocaleString()} pts · performance ${r.perf} · ${r.wpm} wpm · ${r.acc}% acc`,
     r.sv ? `${r.skips} mistakes · ${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, '0')}`
       : `${r.solved} solved · ${r.skips} skipped · ${r.hints} hints${r.hints ? ` (−${Math.round((1 - credit(r.infoAvg)) * 100)}% credit)` : ''} · ${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, '0')}`);
@@ -937,7 +957,7 @@ async function sharePNG(){
   g.strokeStyle = '#232327'; g.lineWidth = 2; g.strokeRect(24, 24, W - 48, H - 48);
   g.fillStyle = '#fff'; g.font = F(800, 40); g.fillText(APP, 64, 104);
   g.fillStyle = '#a6a9b0'; g.font = F(400, 20); g.fillText(r.key + (r.competitive ? ' · local, unverified' : ''), 64, 144);
-  const stats = r.sv ? [['cleared', r.sv.c], ['reached', r.sv.reach], ['points', r.pts.toLocaleString()], ['wpm', r.wpm], ['acc', r.acc + '%']]
+  const stats = r.sv ? [['cleared', r.sv.c], ['difficulty', r.sv.reach], ['points', r.pts.toLocaleString()], ['wpm', r.wpm], ['acc', r.acc + '%']]
     : [['points', r.pts.toLocaleString()], ['performance', r.perf], ['wpm', r.wpm], ['acc', r.acc + '%'], ['solved', r.solved]];
   stats.forEach(([k, v], i) => { const x = 64 + i * 210; g.fillStyle = '#80838a'; g.font = F(400, 18); g.fillText(k, x, 214); g.fillStyle = '#d9dadd'; g.font = F(600, 52); g.fillText(String(v), x, 270) });
   g.fillStyle = '#a6a9b0'; g.font = F(400, 19);
@@ -1750,6 +1770,7 @@ function paintAll(){
   $('w-n').hidden = multi || timedMode() || surv() || learn(); $('w-time').hidden = multi || !timedMode(); $('w-len').hidden = multi || surv() || learn();
   $('g-len').querySelector('[data-v=adaptive]').hidden = cfg.mode === 'compete';
   $('w-field').hidden = !casualMode() || !man?.fields; $('w-sfmt').hidden = !surv(); paint('g-sfmt', cfg.sfmt);
+  $('w-sband').hidden = !surv() || RATED_FMT.has(cfg.sfmt); paint('g-sband', runBand());
   if (man?.fields && $('g-field').options.length !== Object.keys(man.fields).length + Object.keys(man.topics || {}).length + 1){
     const tot = Object.values(man.fields).reduce((a, b) => a + b, 0);
     $('g-field').innerHTML = `<option value="all">all fields (${tot.toLocaleString()})</option>` + Object.entries(man.fields).sort((a, b) => b[1] - a[1]).map(([f, n]) => `<option value="${esc(f)}">${esc(f)} (${n.toLocaleString()})</option>`).join('')
@@ -1799,7 +1820,7 @@ function setGroup(g, key){
     guardLeave(key === 'mode' ? 'switch mode? the current run will be abandoned' : 'change settings? the current run will be abandoned', () => applySetting(key, b.dataset.v));
   });
 }
-setGroup('g-mode', 'mode'); setGroup('g-len', 'diff'); setGroup('g-n', 'n'); setGroup('g-time', 'time'); setGroup('g-sfmt', 'sfmt');
+setGroup('g-mode', 'mode'); setGroup('g-len', 'diff'); setGroup('g-n', 'n'); setGroup('g-time', 'time'); setGroup('g-sfmt', 'sfmt'); setGroup('g-sband', 'sband');
 $('g-field').addEventListener('change', e => { const v = e.target.value; guardLeave('change settings? the current run will be abandoned', () => { resetPool(); applySetting('field', v) }, () => { e.target.value = cfg.field }) });
 // a changed filter needs a fresh random pool (already-drawn items may not match it)
 function resetPool(){ pool = []; poolOrder = [...Array(man.shards).keys()].sort(() => Math.random() - .5) }
@@ -2122,7 +2143,8 @@ async function ratedPrepare(a, tok){
     for (let i = order.length - 1; i > 0; i--){ const j = r() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]] }
     const items = [];
     for (const i of order.slice(0, CONFIG.rated.shards)){ items.push(...(await loadShard(i)).filter(allowed)); if (!G.valid(tok)) return false }
-    const seq = Rated.buildSequence(items, a.id, {diffOf: diff, target: survTarget, exclude: seen});
+    const [lo, hi] = survBand(SVR().ratedBand), dl = diff(lo), dh = diff(hi);
+    const seq = Rated.buildSequence(items.filter(x => x.T >= lo && x.T <= hi), a.id, {diffOf: diff, target: () => Math.round((dl + dh) / 2), band: Math.ceil((dh - dl) / 2), n: 150, exclude: seen});
     if (seq.length < CONFIG.rated.minSeq) throw new Error('too few expressions');
     RS.seq = seq; RS.i = 0;
     nextItem = async () => RS.seq[RS.i++] || null;
@@ -2224,30 +2246,20 @@ function ratedConfigText(){
 }
 
 // ---------------------------------------------------------------- survival records + leaderboards
+// survival records are kept per timing rules (surv-2) and per band: runs under the earlier rules (store.surv, survR,
+// survP: difficulty climbed, the allowance stopped at a floor) are never compared with these and stay as they were
+const svKey = (fmt, band) => (fmt === 'rated' || fmt === 'personal' ? fmt : 'standard') + ':' + band;
+const svBook = (fmt, band) => { const S = store.sv2 = store.sv2 || {v: 'surv-2', b: {}, log: []}, k = svKey(fmt, band);
+  return S.b[k] = S.b[k] || {runs: 0, cleared: 0, best: null, top: []} };
+// reading a book never creates one
+const curBook = () => store.sv2?.b?.[round?.sv ? svKey(round.sv.fmt, round.sv.band) : svKey(cfg.sfmt, runBand())] || {runs: 0, cleared: 0, best: null, top: []};
 function survRecord(){
-  const sv = round.sv;
-  if (sv.fmt === 'rated'){
-    // rated runs: their own record, every committed attempt included (abandoned ones are recorded by the attempt log)
-    const R = store.survR = store.survR || {runs: 0, cleared: 0, best: null, top: []}, run = {c: round.solved, pts: round.pts, n: sv.k, reach: tier(sv.maxD || 1), at: Date.now()};
-    R.runs++; R.cleared += run.c; R.top = [...R.top, run].sort((a, b) => b.c - a.c || b.pts - a.pts).slice(0, 10);
-    store.surv.log = [...(store.surv.log || []), {c: run.c, at: run.at, f: 'rated'}].slice(-200);
-    const nb = run.c > 0 && (!R.best || run.c > R.best.c); if (nb) R.best = run;
-    save(); return nb;
-  }
-  if (sv.fmt === 'personal'){
-    // personal limits: a separate local board; never sent to the shared board, since limits differ per player
-    const P = store.survP = store.survP || {runs: 0, cleared: 0, best: null, top: []}, run = {c: round.solved, pts: round.pts, n: sv.k, reach: tier(sv.maxD || 1), at: Date.now(), model: runCfg.survModel?.version, fitted: !!runCfg.survModel?.fitted};
-    P.runs++; P.cleared += run.c; P.top = [...P.top, run].sort((a, b) => b.c - a.c || b.pts - a.pts).slice(0, 10);
-    store.surv.log = [...(store.surv.log || []), {c: run.c, at: run.at, f: 'personal'}].slice(-200);
-    const nb = run.c > 0 && (!P.best || run.c > P.best.c || (run.c === P.best.c && run.pts > P.best.pts)); if (nb) P.best = run;
-    save(); return nb;
-  }
-  const S = store.surv, run = {c: round.solved, pts: round.pts, n: sv.k, reach: tier(sv.maxD || 1), at: Date.now()};
-  S.runs++; S.cleared += run.c;
-  S.top = [...S.top, run].sort((a, b) => b.c - a.c || b.pts - a.pts).slice(0, 10);
-  S.log = [...(S.log || []), {c: run.c, at: run.at, f: round.sv.fmt || 'standard'}].slice(-200);
-  const nb = run.c > 0 && (!S.best || run.c > S.best.c || (run.c === S.best.c && run.pts > S.best.pts));
-  if (nb){ S.best = run; LB.pending = lbSubmit(run) }
+  const sv = round.sv, B = svBook(sv.fmt, sv.band), run = {c: round.solved, pts: round.pts, n: sv.k, band: sv.band, at: Date.now(),
+    ...(sv.fmt === 'personal' ? {model: runCfg.survModel?.version, fitted: !!runCfg.survModel?.fitted} : {})};
+  B.runs++; B.cleared += run.c; B.top = [...B.top, run].sort((a, b) => b.c - a.c || b.pts - a.pts).slice(0, 10);
+  store.sv2.log = [...store.sv2.log, {c: run.c, at: run.at, f: sv.fmt || 'standard', b: sv.band}].slice(-200);
+  const nb = run.c > 0 && (!B.best || run.c > B.best.c || (run.c === B.best.c && run.pts > B.best.pts));
+  if (nb){ B.best = run; if (sv.fmt !== 'rated' && sv.fmt !== 'personal') LB.pending = lbSubmit(run) }   // personal limits differ per player
   save(); return nb;
 }
 // Shared board: one document per player (surv/<their id>), everyone reads, each writes only their own; scores are
@@ -2261,21 +2273,22 @@ async function lbInit(){
     if (!db || !user) return;
     const uid = await user.id(); if (!uid || !/^[A-Za-z0-9_\-.~:@+]{1,200}$/.test(uid)) return;
     Object.assign(LB, {db, user, uid});
-    if (store.surv.best) lbSubmit(store.surv.best);
+    for (const b of Object.keys(SVR().bands)){ const B = store.sv2?.b?.['standard:' + b]; if (B?.best) lbSubmit(B.best) }
     rtLoad();
   } catch {}
 }
 async function lbSubmit(run){
   if (!LB.db || LB.busy) return; LB.busy = true;
   try {
-    const ref = LB.db.doc('surv/' + LB.uid), snap = await ref.get(), d = snap.exists ? snap.data() : null;
-    if (!d || run.c > d.c || (run.c === d.c && run.pts > d.pts)) await ref.set({c: run.c, pts: run.pts, reach: run.reach, at: run.at, name: uname()});
+    const ref = LB.db.doc(lbCol(run.band) + '/' + LB.uid), snap = await ref.get(), d = snap.exists ? snap.data() : null;
+    if (!d || run.c > d.c || (run.c === d.c && run.pts > d.pts)) await ref.set({c: run.c, pts: run.pts, band: run.band, at: run.at, name: uname()});
   } catch {} finally { LB.busy = false }
 }
-async function lbLoad(){
+const lbCol = band => 'surv2' + band;      // surv-2 runs only, one board per band
+async function lbLoad(band){
   if (!LB.db) return null;
   try {
-    const q = await within(LB.db.collection('surv').orderBy('c', 'desc').limit(50).get(), 10000); if (!q) return null;
+    const q = await within(LB.db.collection(lbCol(band)).orderBy('c', 'desc').limit(50).get(), 10000); if (!q) return null;
     const rows = q.docs.map(d => ({id: d.id, ...d.data()})).filter(r => Number.isFinite(r.c) && Number.isFinite(r.pts))
       .sort((a, b) => b.c - a.c || b.pts - a.pts).slice(0, 10);
     rows.forEach(r => r.name = typeof r.name === 'string' && r.name.trim() ? r.name.slice(0, 24) : 'player');
@@ -2283,24 +2296,19 @@ async function lbLoad(){
   } catch { return null }
 }
 async function renderBoards(){
-  if (round?.sv?.fmt === 'rated'){
+  const sv = round?.sv, B = curBook(), band = sv?.band || runBand();
+  if (sv?.fmt === 'rated'){
     const A = ratedDoc().rated.attempts.slice(-10).reverse();
-    $('r-lb').innerHTML = `<span class="k">your rated attempts · this browser · newest first · abandoned and failed runs stay in the list</span>`
+    $('r-lb').innerHTML = `<span class="k">your rated attempts · this browser · newest first</span>`
       + A.map(a => `<div>${new Date(a.committed || a.created).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})} · ${a.state}${a.end && a.end !== a.state ? ' (' + esc(a.end) + ')' : ''} · ${(a.obs || []).filter(o => o.kind === 'solved').length} cleared${a.cause ? ' · ' + esc(a.cause) : ''}</div>`).join('');
     return;
   }
-  if (round?.sv?.fmt === 'personal'){
-    const P = store.survP || {runs: 0, cleared: 0, top: []};
-    $('r-lb').innerHTML = `<span class="k">personal limits · your own board only · ${P.runs} run${P.runs === 1 ? '' : 's'} · limits from your completion-time model${runCfg?.survModel?.fitted ? ` (fitted to ${runCfg.survModel.n} observations)` : ' (not enough observations yet: baseline model)'}</span>`
-      + P.top.map((r, i) => `<div>${i + 1}. ${r.c} cleared · ${r.pts.toLocaleString()} pts · reached ${esc(r.reach)} · ${new Date(r.at).toLocaleDateString()}</div>`).join('');
-    return;
-  }
-  const S = store.surv, avg = S.runs ? (S.cleared / S.runs).toFixed(1) : '0';
-  const local = S.top.map((r, i) => `<div>${i + 1}. ${r.c} cleared · ${r.pts.toLocaleString()} pts · reached ${esc(r.reach)} · ${new Date(r.at).toLocaleDateString()}</div>`).join('');
-  const head = `<span class="k">your survival stats · ${S.runs} run${S.runs === 1 ? '' : 's'} · ${avg} cleared on average · best ${S.best ? S.best.c : 0}</span><span class="k">your top runs</span>${local}`;
+  const top = B.top.map((r, i) => `<div>${i + 1}. ${r.c} cleared · ${r.pts.toLocaleString()} pts · ${new Date(r.at).toLocaleDateString()}</div>`).join('');
+  const head = `<span class="k">${sv?.fmt === 'personal' ? 'personal timing · ' : ''}${esc(band)} · ${B.runs} run${B.runs === 1 ? '' : 's'} · best ${B.best ? B.best.c : 0}</span>${top}`;
+  if (sv?.fmt === 'personal'){ $('r-lb').innerHTML = head; return }
   $('r-lb').innerHTML = head + (LB.db ? '<span class="k">shared board · loading…</span>' : '');
-  await LB.pending; const rows = await lbLoad(); if (!LB.db) return;
-  $('r-lb').innerHTML = head + '<span class="k">shared board</span>' + (rows === null ? '<div>the shared board could not be reached</div>' : rows.length ? rows.map((r, i) => `<div>${i + 1}. ${esc(r.name)}${r.id === LB.uid ? ' (you)' : ''} · ${r.c} cleared · ${Number(r.pts).toLocaleString()} pts</div>`).join('') : '<div>no runs yet</div>');
+  await LB.pending; const rows = await lbLoad(band); if (!LB.db) return;
+  $('r-lb').innerHTML = head + `<span class="k">shared board · ${esc(band)}</span>` + (rows === null ? '<div>the shared board could not be reached</div>' : rows.length ? rows.map((r, i) => `<div>${i + 1}. ${esc(r.name)}${r.id === LB.uid ? ' (you)' : ''} · ${r.c} cleared · ${Number(r.pts).toLocaleString()} pts</div>`).join('') : '<div>no runs yet</div>');
 }
 
 // learner model (tutor.js), shown in the profile; learn mode itself is the lesson screen below
@@ -2475,11 +2483,17 @@ function tcrCharts(st){
   const sv = E.filter(e => e.kind === 'surv').map((e, i) => [i + 1, e.after.S]);
   const sb = E.filter(e => e.kind === 'surv').map((e, i) => [i + 1, e.after.S - 2 * e.after.rdS, e.after.S + 2 * e.after.rdS]);
   const mp = E.filter(e => e.kind === 'mp').map((e, i) => [i + 1, e.after.M]);
-  const depth = (store.surv.log || []).filter(r => r.f === 'rated').map((r, i) => [i + 1, r.c]);
+  const depth = (store.sv2?.log || []).filter(r => r.f === 'rated').map((r, i) => [i + 1, r.c]);
   return plot({pts: tc, xl: 'rating event #', yl: 'tcr', line: true})
     + plot({pts: sv, xl: 'rated run #', yl: 'survival skill (±2 rd)', line: true, band: sb.length ? sb : null})
     + plot({pts: mp, xl: 'ranked match #', yl: 'multiplayer skill', line: true})
     + plot({pts: depth, xl: 'rated run #', yl: 'rated run: cleared', line: true});
+}
+// survival bests by band under the current rules; runs under the earlier rules are listed apart, never ranked with them
+function svLine(){
+  const b = store.sv2?.b || {}, parts = Object.entries(b).filter(([, B]) => B.runs).map(([k, B]) => { const [f, band] = k.split(':'); return `${f === 'standard' ? 'casual' : f} ${band} · ${B.runs} runs · best ${B.best ? B.best.c : 0}` });
+  const S = store.surv, old = S.runs || store.survR?.runs ? ` · before ${SVR().version} (other rules): casual best ${S.best ? S.best.c : '–'}${store.survR ? `, rated best ${store.survR.best ? store.survR.best.c : '–'}` : ''}` : '';
+  return (parts.join(' · ') || 'no runs yet') + old;
 }
 async function renderProfile(){
   renderSources();
@@ -2493,7 +2507,7 @@ async function renderProfile(){
   const head = tcrBlock() + line('unofficial ranked rating', rk)
     + line('solo level', lv)
     + line('solo bests', '<br>' + bests)
-    + line('survival', `casual ${S.runs} runs · best ${S.best ? S.best.c + ' cleared' : '–'}${store.survR ? ` · rated ${store.survR.runs} runs · best ${store.survR.best ? store.survR.best.c + ' cleared' : '–'}` : ''}`)
+    + line('survival', svLine())
     + line(`last ${last.length} rounds`, last.length ? `${avgOf(last.map(h => h.wpm))} wpm ${spark(last.map(h => h.wpm))} · ${avgOf(last.map(h => h.acc))}% acc ${spark(last.map(h => h.acc))}` : 'none yet')
     + line('learn', `${ts.acquired} skills mastered · ${ts.by.learning + ts.by.practising} in progress · ${ts.due.length} reviews due · unseen right first time ${tm.unseen.n ? tm.unseen.firstTry + ' of ' + tm.unseen.n : '–'} · delayed recall ${tm.delayed.n ? tm.delayed.ok + ' of ' + tm.delayed.n : '–'}`)
     + `<details class="how"><summary>charts</summary>${renderLongCharts()}</details>`;
@@ -2535,7 +2549,7 @@ $('prof').addEventListener('keydown', e => { if (e.key === 'Escape'){ e.preventD
 
 // standalone builds (static hosting, no Claude room service) say so on the multiplayer page instead of offering rooms
 if (window.LTX_STANDALONE && !window.LTX_RELAY){ document.body.classList.add('standalone'); $('mp-off').hidden = false }
-window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: (v, at) => matches(v, at), eq: () => ({EQ, warm: eqWarm, get last(){ return eqLast }, loadShard}), survLimit, survTarget, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), Tutor, TM,
+window.__ltx = {G, get exprDL(){ return exprDL }, get matchDL(){ return matchDL }, get runCfg(){ return runCfg }, Clock, KS, Ident, MatchRules, Calib, get SID(){ return SID }, renderLongCharts, flushPending: d => flushPending(d), finish: (k, a) => finish(k, a), solve: a => solve(a), skip: () => skip(), restart: () => restart(), get pendingSeed(){ return pendingSeed }, relIncident, forfeitSelf, matchState: () => matchState(), openProfile, deleteData, rankedBoard, rtApply: (m, g) => rtApply(m, g), get hintMode(){ return hintMode }, canonOf, get typed(){ return typed }, matches: (v, at) => matches(v, at), eq: () => ({EQ, warm: eqWarm, get last(){ return eqLast }, loadShard}), survLimit, personalLimit, survBand, baseOf, points, LB, get started(){ return started }, timeout: () => timeout(), cfg, CONFIG, get cur(){ return cur }, get A(){ return A }, get mapOK(){ return mapOK }, curInfo: () => curInfo(), reveal: id => reveal(id), get round(){ return round }, irtState, store, startRound, MP, enterHintMode, infoWith, solveNow: () => solve(), Tutor, TM,
   // test hook: replace the current target in place (same attempt) and rebuild its hint map
   testTarget(t, xc){ cur.raw = t; cur.t = norm(t); cur.ck = canonOf(cur.t); cur.EQ = eqEngine() ? EQ.prepare({src: cur.t, xc: !!xc, q: !xc}) : null; cur.toks = cmdTokens(cur.t); cur.errTok = new Set(); pos = 0; kx(cur.t, $('gT')); tSig = sig($('gT')); setupHints(); hintArm = null; return {mapOK, n: A ? A.spans.length : 0} },
   fresh(t, ex){ this.testTarget(t); cur.ex = ex || {stage: 'worked', focus: null, whole: true}; $('inp').value = ''; $('inp').rows = 1; ES = Editor.session(); prevVal = ''; revealed = new Uint8Array(cur.t.length); revealedList.length = 0; return cur.t },

@@ -46,6 +46,18 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
 
   // ---------------------------------------------------------------- rules module
   ok('Endurance deadline: database formula equals mp.js', (await q(`select public.mp_end_lim(11.3, 7, $1::jsonb) v`, [JSON.stringify(MP.ENDURANCE.schedule)]))[0].v === Math.round(MP.enduranceDeadline(11.3, 7) * 1000));
+  // shared timing rule (surv-2): Endurance keeps mp-1 exactly; solo Survival reuses it without the floor
+  { const E = MP.ENDURANCE.schedule, S = MP.SURVIVAL.schedule, grid = [];
+    for (const T of [4, 8.5, 11.3, 14, 24]) for (let r = 1; r <= 60; r++) grid.push([T, r]);
+    ok('shared timing: Endurance deadlines unchanged (max(m·(T+r0), a·(T+r0)·0.92^(r−1)) on a 300-point grid)', grid.every(([T, r]) => Math.abs(MP.enduranceDeadline(T, r) - Math.max(E.m * (T + MP.R0), E.a * (T + MP.R0) * .92 ** (r - 1))) < 1e-9));
+    ok('shared timing: Endurance keeps its floor, reprieve and 40-round cap', MP.allowance(200, E) === E.m && MP.ENDURANCE.rule === 'reprieve' && MP.ENDURANCE.maxRounds === 40 && MP.enduranceResolve(['a', 'b'], []).reprieve === true);
+    ok('shared timing: solo Survival starts like Endurance (same a, γ) and is the same function', MP.allowance(1, S) === MP.allowance(1, E) && Math.abs(MP.allowance(10, S) - MP.allowance(10, E)) < 1e-12 && MP.survivalDeadline(11.3, 9) === MP.timeLimit(11.3, 9, S));
+    const A = Array.from({length: 400}, (_, i) => MP.allowance(i + 1, S));
+    ok('solo Survival: allowance strictly decreasing every round, no floor, tends to zero', A.every((x, i) => i === 0 || x < A[i - 1]) && A[399] < 1e-4);
+    const rk = 1 + Math.log(S.knee / S.a) / Math.log(S.v), eps = 1e-7;
+    ok('solo Survival: continuous at the knee, then the slower decay γ2', Math.abs(MP.allowance(rk - eps, S) - MP.allowance(rk + eps, S)) < 1e-5 && Math.abs(MP.allowance(rk + 2, S) / MP.allowance(rk + 1, S) - S.v2) < 1e-12);
+    ok('solo Survival: a deadline scales with the expression\'s calibrated time (T + r0), so length is not punished', Math.abs(MP.survivalDeadline(20, 12) / (20 + MP.R0) - MP.survivalDeadline(5, 12) / (5 + MP.R0)) < 1e-12);
+    ok('solo Survival: rules versioned (surv-2), 3 mistakes, bands shared with Endurance', MP.SURVIVAL.version === 'surv-2' && MP.SURVIVAL.lives === 3 && MP.SURVIVAL.bands === MP.ENDURANCE.bands); }
   ok('Speed points come from difficulty only (equal T, equal points; harder, more)', MP.speedPoints(10) === MP.speedPoints(10) && MP.speedPoints(30) > MP.speedPoints(8));
   ok('state machine: active cannot go back to lobby; results return to lobby', !MP.canMove('active', 'lobby') && MP.canMove('results', 'lobby') && MP.canMove('ready', 'countdown'));
   const tie = MP.arenaClaims('m', [{credit: 100}], [{uid: 'a', idx: 0, recv: 5, id: 2}, {uid: 'b', idx: 0, recv: 5, id: 1}, {uid: 'c', idx: 0, recv: 4, id: 9}, {uid: 'd', idx: 0, recv: 6, id: 3}]);

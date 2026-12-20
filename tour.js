@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
   const VERSION = 'tour-1', KEY = 'ltx-tours', SKEY = 'ltx-tour-tab';
-  const IDS = {basics: 'basics@1', practice: 'practice@1', compete: 'compete@1', survival: 'survival@1', ranked: 'ranked@1', learn: 'learn@1',
+  const IDS = {basics: 'basics@1', practice: 'practice@1', compete: 'compete@1', survival: 'survival@2', ranked: 'ranked@1', learn: 'learn@1',
     speed: 'speed@1', endurance: 'endurance@1', arena: 'arena@1', rankedhub: 'rankedhub@1', boards: 'boards@1'};
   const MENU = [['basics', 'basics'], ['practice', 'practice'], ['compete', 'compete'], ['survival', 'survival'], ['ranked', 'ranked play'], ['learn', 'learn'],
     ['speed', 'multiplayer: Speed'], ['endurance', 'multiplayer: Endurance'], ['arena', 'multiplayer: Arena'], ['rankedhub', 'ranked screen'], ['boards', 'leaderboards']];
@@ -230,7 +230,7 @@
       sbStep(2, 'hint', 'Hint', 'Press <kbd>tab</kbd> for part of the source.', 'In a real round a hint costs part of the credit.'),
       sbStep(2, 'skip', 'Skip', 'Press <kbd>esc</kbd> to move on.', 'Skipping costs points and ends a streak.'),
       {element: T('modes'), popover: {title: 'Modes', side: 'bottom', align: 'start', description: `<dl class="ltx-modes">
-        <dt>practice</dt><dd>untimed</dd><dt>compete</dt><dd>timed round</dd><dt>survival</dt><dd>a clock per equation, 3 mistakes</dd>
+        <dt>practice</dt><dd>untimed</dd><dt>compete</dt><dd>timed round</dd><dt>survival</dt><dd>a shrinking clock, 3 mistakes</dd>
         <dt>multiplayer</dt><dd>Speed · Endurance · Arena</dd><dt>learn</dt><dd>lessons</dd></dl>`},
         onHighlightStarted: () => sbShow(false)},
       {element: T('help'), popover: {title: 'Replay', description: 'Any walkthrough, any time.', side: 'bottom', align: 'end'}}
@@ -255,7 +255,7 @@
     ],
     survival: () => [
       P('runs', 'Run type', 'casual and personal timing are unrated. rated and ranked set count toward your TCR.'),
-      P('lives', 'Mistakes', 'Each equation has its own clock. 3 mistakes allowed; skips and timeouts count. No hints.'),
+      P('lives', 'Mistakes', 'Every clock is shorter than the last, and it never stops shrinking. 3 mistakes allowed; skips and timeouts count. No hints.'),
       P('start', 'Start', 'Nothing runs until you start.', {side: 'top'})
     ],
     ranked: () => (ctx.mode() === 'multi' ? [

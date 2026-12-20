@@ -44,6 +44,11 @@
     schedule: {kind: 'geom', v: .92, a: 2.6, m: .55}, gapS: 3, maxRounds: 40, rule: 'reprieve',
     minPlayers: 2, maxPlayers: 16, rankedMax: 10
   };
+  // solo Survival (surv-2): Endurance's timing without its floor, reprieve or round cap; one difficulty band per run
+  const SURVIVAL = {
+    version: 'surv-2', bands: ENDURANCE.bands, defaultBand: 'medium', ratedBand: 'medium', lives: 3,
+    schedule: {kind: 'geom2', a: 2.6, v: .92, knee: .6, v2: .97, m: 0}
+  };
   const ARENA = {
     problems: 10, letters: 'ABCDEFGHIJ'.split(''),
     bands: [[6, 12], [12, 20], [20, 32], [32, 50], [50, 90]],   // two problems from each band
@@ -67,16 +72,23 @@
   }
 
   // ---------------------------------------------------------------- Endurance
+  // contraction of the normalized allowance after r − 1 rounds. 'geom2' (solo Survival): γ per round until the allowance
+  // a·g reaches the knee, then the slower γ2 per round, continuously and without a floor, so it tends to zero
   function g(r, s){
     if (s.kind === 'lin') return Math.max(0, 1 - s.v * (r - 1));
     if (s.kind === 'step') return s.v ** Math.floor((r - 1) / 3);
+    if (s.kind === 'geom2'){ const rk = 1 + Math.log(s.knee / s.a) / Math.log(s.v); return r <= rk ? s.v ** (r - 1) : (s.knee / s.a) * s.v2 ** (r - rk) }
     return s.v ** (r - 1);
   }
-  // seconds allowed for round r on an expression of corpus time T
-  function enduranceDeadline(T, r, s = ENDURANCE.schedule){
+  // normalized time allowance of round r: seconds allowed ÷ (T + r0); the floor m is Endurance's (solo Survival has none)
+  const allowance = (r, s) => Math.max(s.m || 0, s.a * g(r, s));
+  // seconds allowed for round r on an expression of corpus time T: the one timing rule of Endurance and solo Survival
+  function timeLimit(T, r, s){
     const base = T + R0;
-    return Math.max(s.m * base, s.a * base * g(r, s));
+    return Math.max((s.m || 0) * base, s.a * base * g(r, s));
   }
+  const enduranceDeadline = (T, r, s = ENDURANCE.schedule) => timeLimit(T, r, s);
+  const survivalDeadline = (T, r, s = SURVIVAL.schedule) => timeLimit(T, r, s);
   // rows: [{uid, out: round eliminated in or null (still in), cumMs}] → place
   function enduranceOrder(rows){
     return place(rows, r => [-(r.out == null ? Infinity : r.out), r.cumMs || 0]);
@@ -196,7 +208,7 @@
   const discStatus = r => !r || !r.n ? 'unrated' : r.sigma > RATING.provisional ? 'provisional' : 'established';
 
   const api = {VERSION, R0, DISCIPLINES, SPEED, ENDURANCE, ARENA, RATING, MM, STATES, NEXT, RANKED_CFG,
-    speedPoints, speedTarget, speedOrder, enduranceDeadline, enduranceOrder, enduranceResolve, g,
+    speedPoints, speedTarget, speedOrder, enduranceDeadline, enduranceOrder, enduranceResolve, g, allowance, timeLimit, SURVIVAL, survivalDeadline,
     arenaBands, arenaCredit, arenaClaims, arenaTotals, arenaOrder, tieKey, place,
     canMove, minPlayers, maxPlayers, casualCfg, mmWindow, wlPL, wlBT, discUpdate, freshRating, conservative, discStatus};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MPRules = api;
