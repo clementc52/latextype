@@ -1768,6 +1768,8 @@ function paintAll(){
 // switching mode or settings: frozen during a competitive run (confirmation first), immediate otherwise
 function applySetting(key, v){
   if (key === 'mode' && cfg.mode === 'multi' && v !== 'multi' && MP.room) leaveRoom('');
+  // choosing the multiplayer tab always shows the Speed / Endurance / Arena panels again, even after a peer room
+  if (key === 'mode' && v === 'multi' && !MP.room) MP.legacy = false;
   cfg[key] = v; store.cfg3 = cfg; save(); paintAll(); enterMode();
 }
 // test switch for the older browser suites, written when practice started by itself (never set on the site)

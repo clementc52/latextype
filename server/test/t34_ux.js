@@ -153,6 +153,19 @@ const ALL = ['basics', 'practice', 'compete', 'survival', 'ranked', 'learn', 'sp
   await ev(N, () => document.querySelector('#r-nudge [data-n=no]').click()); await W(200);
   ok('"not now" hides it for this tab', await ev(N, () => document.getElementById('r-nudge').hidden && sessionStorage.getItem('ltx-nudge') === '1'));
 
+  // ---------------------------------------------------------------- multiplayer panels never stay hidden (owner, 2026-12-20)
+  const P = await page();
+  const multi = () => ev(P, () => document.querySelector('#g-mode button[data-v=multi]').click());
+  const cards = () => ev(P, () => !document.getElementById('mpx').hidden && document.querySelectorAll('#mpx .mx-card').length === 3);
+  await multi(); await W(800);
+  ok('multiplayer (signed out): Speed / Endurance / Arena panels shown', await cards());
+  await ev(P, () => document.getElementById('mx-legacy').click()); await W(400);
+  await multi(); await W(800);
+  ok('multiplayer: after a peer-room visit, the multiplayer tab brings the panels back', await cards());
+  await signUp(P, 'mpcards@example.org', 'mpcards'); await multi(); await W(800);
+  ok('multiplayer (signed in): panels shown and no "play without an account" link', await cards() && !(await ev(P, () => !!document.getElementById('mx-legacy'))));
+  await P.close();
+
   // ---------------------------------------------------------------- walkthroughs on the new pages
   const T = await page({tours: true});
   await T.click('#nav-ranked'); await W(1500);

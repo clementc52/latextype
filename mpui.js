@@ -234,7 +234,7 @@
         <button id="mx-browse">Browse rooms</button>
         <span class="mx-join"><input id="mx-code" maxlength="8" placeholder="room code" autocomplete="off" spellcheck="false" aria-label="room code"><button id="mx-joinb">Join</button></span></div>
       ${U.err ? `<p class="err" role="alert">${esc(U.err)}</p>` : ''}${U.msg ? `<p class="k" role="status">${esc(U.msg)}</p>` : ''}
-      <p class="k">${s && s.online ? `${s.online} in rooms · ${s.playing} playing · ` : ''}<button class="linkbtn" id="mx-legacy">play without an account</button></p>
+      <p class="k">${s && s.online ? `${s.online} in rooms · ${s.playing} playing · ` : ''}${signedIn() ? '' : '<button class="linkbtn" id="mx-legacy">play without an account</button>'}</p>
       <details class="mx-how"><summary>how each discipline is scored</summary>${howHTML()}</details>`;
   }
   function howHTML(){
