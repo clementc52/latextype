@@ -166,6 +166,7 @@
       if (n.k === 'group') return '{' + serList(n.list, id, d) + '}';
       if (n.k === 'atom') return serAtomInner(n, id, d);
       if (n.k === 'lr') return src.slice(n.s, n.ld ? n.ld[1] : n.s) + ' ' + serList(n.list, id, d) + ' ' + src.slice(n.rhead, n.e);
+      if (n.k === 'env' && /\{CD\}/.test(src.slice(n.head[0], n.head[1]))) return raw(n);   // CD reads @>f>> as one arrow: leave it whole
       if (n.k === 'env') return src.slice(n.head[0], n.head[1]) + ' ' + serList(n.list, id, d) + ' ' + src.slice(n.tail[0], n.tail[1]);
       if (n.k === 'cmd') {
         if (n.textual || n.name === 'not' || n.name === 'substack' || n.name === 'sideset' || n.name === 'genfrac') return raw(n);

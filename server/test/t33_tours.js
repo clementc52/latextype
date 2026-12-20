@@ -39,6 +39,7 @@ const SB = 'https://emulated-project.supabase.co';
     return p;
   }
   const ev = (p, f, a) => p.evaluate(f, a), shot = async (p, n) => { if (SHOTS) await p.screenshot({path: `${SHOTS}/${n}.png`}) };
+  const startSession = async q => { const y = await pop(q); if (y.G === 'CONFIGURATION' && y.focus === 'b-start'){ await q.keyboard.press('Enter'); await W(900) } return y };   // (ported: practice waits on "start session")
   const pop = p => ev(p, () => ({on: !!(window.Tours && Tours.isActive()), title: document.querySelector('.driver-popover-title')?.innerText || '', instr: document.querySelector('.driver-popover-instruction')?.innerText || '',
     fb: document.querySelector('.driver-popover-feedback')?.innerText || '', focus: document.activeElement?.id || document.activeElement?.className || '', G: __ltx.G.state, idx: null}));
   const typeKeys = async (p, s) => { for (const ch of s) await p.keyboard.type(ch, {delay: 25}) };
@@ -89,16 +90,16 @@ const SB = 'https://emulated-project.supabase.co';
   x = await pop(a);
   ok('keyboard: → moves forward', x.title === 'Replay', JSON.stringify(x));
   await a.keyboard.press('Enter'); await W(1200);
-  x = await pop(a);
+  const d0 = await startSession(a); x = await pop(a);
   const after = await store(a), t1 = await tours(a);
-  ok('done: the practice round starts only now and the answer box has the keyboard', !x.on && x.G === 'ACTIVE' && x.focus === 'inp', JSON.stringify(x));
+  ok('(ported: practice waits on "start session") done: the start screen has focus, nothing runs before Enter; then the round starts with the answer box focused', d0.G === 'CONFIGURATION' && d0.focus === 'b-start' && !x.on && x.G === 'ACTIVE' && x.focus === 'inp', JSON.stringify([d0, x]));
   ok('the walkthrough changed no score, round, observation or mastery data', JSON.stringify(before) === JSON.stringify(after), JSON.stringify([before, after]));
   ok('stored: basics done (versioned id), practice covered by it', t1['basics@1']?.st === 'done' && t1['practice@1']?.st === 'covered', JSON.stringify(t1));
 
   // ---------------------------------------------------------------- 2. returning visitor; walkthroughs per mode
   await a.reload({waitUntil: 'networkidle0'}); await W(900);
-  x = await pop(a);
-  ok('returning visitor: no welcome, the round starts at once', !x.on && x.G === 'ACTIVE', JSON.stringify(x));
+  const r0 = await startSession(a); x = await pop(a);
+  ok('(ported: practice waits on "start session") returning visitor: no welcome; the start screen has focus and Enter starts the round', !r0.on && r0.G === 'CONFIGURATION' && r0.focus === 'b-start' && !x.on && x.G === 'ACTIVE', JSON.stringify([r0, x]));
   await mode(a, 'compete');
   x = await waitTitle(a, 'Round length');
   ok('compete, first time: its walkthrough on the settings screen, clock not started', x.on && x.G === 'CONFIGURATION', JSON.stringify(x));
@@ -171,21 +172,21 @@ const SB = 'https://emulated-project.supabase.co';
   x = await waitTitle(a, 'Difficulty');
   ok('replay after confirming: switches to practice and shows its walkthrough (even though covered)', x.on && x.G !== 'ACTIVE', JSON.stringify(x));
   await a.keyboard.press('Escape'); await W(700);
-  x = await pop(a);
-  ok('after a dismissed replay the practice round starts and the answer box has focus', !x.on && x.G === 'ACTIVE' && x.focus === 'inp', JSON.stringify(x));
+  const r1 = await startSession(a); x = await pop(a);
+  ok('(ported: practice waits on "start session") after a dismissed replay the start button has focus; Enter starts the round with the answer box focused', r1.G === 'CONFIGURATION' && r1.focus === 'b-start' && !x.on && x.G === 'ACTIVE' && x.focus === 'inp', JSON.stringify([r1, x]));
   await a.click('#tour-help'); await W(150); await ev(a, () => document.querySelector('[data-replay=basics]').click()); await W(800);
   x = await waitTitle(a, 'Welcome');
   ok('basics can be replayed from the menu', x.on, JSON.stringify(x));
   await a.click('.ltx-notnow'); await W(700);
   t2 = await tours(a);
-  ok('"not now" on a replay keeps basics done (a finished walkthrough stays finished)', t2['basics@1']?.st === 'done' && (await pop(a)).G === 'ACTIVE', JSON.stringify(t2));
+  ok('"not now" on a replay keeps basics done (a finished walkthrough stays finished)', t2['basics@1']?.st === 'done' && /CONFIGURATION|ACTIVE/.test((await pop(a)).G), JSON.stringify(t2));
   await a.close();
 
   // ---------------------------------------------------------------- 4. skipped and interrupted first runs
   const s = await page();
   await waitTitle(s, 'Welcome'); await s.click('.ltx-notnow'); await W(700);
-  x = await pop(s);
-  ok('"not now": dismissed, the round starts', !x.on && x.G === 'ACTIVE' && (await tours(s))['basics@1']?.st === 'dismissed', JSON.stringify(x));
+  await startSession(s); x = await pop(s);
+  ok('(ported: through "start session") "not now": dismissed, the round starts', !x.on && x.G === 'ACTIVE' && (await tours(s))['basics@1']?.st === 'dismissed', JSON.stringify(x));
   await s.reload({waitUntil: 'networkidle0'}); await W(900);
   ok('a dismissed welcome does not come back', !(await pop(s)).on);
   await s.close();
@@ -204,7 +205,7 @@ const SB = 'https://emulated-project.supabase.co';
   await n.keyboard.press('Enter'); await W(300); await typeKeys(n, 'x^2'); await W(1200);
   const n2 = await pop(n);
   await n.click('.driver-popover-close-btn'); await W(700);
-  x = await pop(n);
+  await startSession(n); x = await pop(n);
   ok('localStorage unavailable: the walkthrough runs, closes, and the game plays', n2.title === 'Any spelling' && !x.on && x.G === 'ACTIVE' && !(await ev(n, () => Tours.stored)), JSON.stringify([n2, x]));
   await n.close();
   const ph = await page({w: 390, h: 844, mobile: true, reduced: true});

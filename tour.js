@@ -88,7 +88,7 @@
   function config(extra){
     const rm = reduced();
     return {
-      animate: !rm, duration: rm ? 0 : 180, smoothScroll: !rm, overlayColor: '#000', overlayOpacity: .62, stagePadding: 6, stageRadius: 6,
+      animate: !rm, duration: rm ? 0 : 180, smoothScroll: !rm, overlayColor: '#000', overlayOpacity: document.documentElement.dataset.theme === 'light' ? .4 : .62, stagePadding: 6, stageRadius: 6,
       popoverClass: 'ltx-tour', popoverOffset: 10, showProgress: true, progressText: '{{current}} / {{total}}',
       nextBtnText: 'next', prevBtnText: 'back', doneBtnText: 'done', closeBtnLabel: 'close walkthrough', allowKeyboardControl: true,
       ...extra
@@ -244,7 +244,8 @@
   const STEPS = {
     practice: () => [
       P('difficulty', 'Difficulty', 'Pick a level and a round length.'),
-      P('controls', 'Keys', '<kbd>tab</kbd> hint · <kbd>esc</kbd> skip · <kbd>ctrl ↵</kbd> restart', {side: 'top'})
+      P('controls', 'Keys', '<kbd>tab</kbd> hint · <kbd>esc</kbd> skip · <kbd>ctrl ↵</kbd> restart', {side: 'top'}),
+      P('start', 'Start', 'Nothing runs until you start the session.', {side: 'top'})
     ],
     compete: () => [
       P('duration', 'Round length', 'Solve as many as you can in this time.'),

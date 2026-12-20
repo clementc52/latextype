@@ -1739,7 +1739,7 @@ function showConfig(){
   const rated = cfg.mode === 'survival' && RATED_FMT.has(cfg.sfmt), rt = rated ? ratedConfigText() : null;
   const sub = rated ? rt[1] : '';
   $('eq').innerHTML = `<div class="cfgmsg"><div>${esc(rated ? rt[0] : t)}</div><div class="k">${esc(sub)}</div></div>`;
-  $('b-start').innerHTML = 'start' + '<kbd>↵</kbd>'; $('b-start').disabled = rated && (Account.local() ? !ratedLeft() : /no attempts left/.test(rt[0]));
+  $('b-start').innerHTML = (cfg.mode === 'practice' ? 'start session' : 'start') + '<kbd>↵</kbd>'; $('b-start').disabled = rated && (Account.local() ? !ratedLeft() : /no attempts left/.test(rt[0]));
   $('tag').textContent = cfg.mode; $('num').textContent = ''; $('prog').style.width = '0'; $('cite').innerHTML = ''; $('msg').textContent = '';
   $('b-start').focus({preventScroll: true});
 }
@@ -1770,6 +1770,8 @@ function applySetting(key, v){
   if (key === 'mode' && cfg.mode === 'multi' && v !== 'multi' && MP.room) leaveRoom('');
   cfg[key] = v; store.cfg3 = cfg; save(); paintAll(); enterMode();
 }
+// test switch for the older browser suites, written when practice started by itself (never set on the site)
+const PRACTICE_AUTO = !!(window.LTX_CONFIG && LTX_CONFIG.practiceAutoStartForTests);
 function enterMode(){
   $('over').classList.remove('show'); hideConfirm();
   if (G.inRun()) G.dispatch('abandon');
@@ -1781,8 +1783,9 @@ function enterMode(){
     setView('browser'); return }
   if (competitiveSolo()){ G.dispatch('configure'); showConfig(); tour(cfg.mode); return }
   if (cfg.mode === 'learn'){ openLesson(); tour('learn'); return }
-  // practice: a first-time walkthrough runs before the round, so nothing is presented (or timed) behind it
-  setView('play'); G.dispatch('configure'); tour('practice', () => startRound());
+  // practice waits on its settings screen too: the session starts on "start session"
+  if (PRACTICE_AUTO){ setView('play'); G.dispatch('configure'); tour('practice', () => startRound()); return }
+  G.dispatch('configure'); showConfig(); tour('practice');
 }
 // walkthroughs (tour.js): shown once per mode, never during a run; tour.js decides, the game only says where it is
 function tour(mode, go){ if (window.Tours) Tours.enter(mode, go); else if (go) go() }
@@ -2335,6 +2338,16 @@ function eqBar(){
 }
 $('eq').addEventListener('scroll', eqBar, {passive: true}); addEventListener('resize', eqBar);
 $('b-scan').onclick = () => { cfg.scan = !cfg.scan; store.cfg3 = cfg; save(); paintAll() };
+// light / dark theme: the choice is remembered; with none, the system setting decides (set before paint in index.html)
+function paintTheme(){ const light = document.documentElement.dataset.theme === 'light', b = $('theme-b');
+  b.textContent = light ? 'dark' : 'light'; b.setAttribute('aria-pressed', String(light)); b.setAttribute('aria-label', light ? 'switch to dark theme' : 'switch to light theme') }
+$('theme-b').onclick = () => {
+  const light = document.documentElement.dataset.theme !== 'light';
+  if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('ltx-theme', light ? 'light' : 'dark') } catch {}
+  paintTheme();
+};
+paintTheme();
 
 // ---------------------------------------------------------------- boot + links (#c-… challenge, #room-… invite)
 function readHash(){
@@ -2381,8 +2394,9 @@ async function boot(){
     if (window.Tours) await Tours.firstRun();          // a first visit: the basics walkthrough, in its own sandbox, before anything starts
     if (competitiveSolo()){ G.dispatch('configure'); showConfig(); tour(cfg.mode); if (link.challenge) note('challenge: press start for the same equations as the link'); return }
     if (cfg.mode === 'learn' && !link.seed){ openLesson(); tour('learn'); return }
+    if (!link.seed && !PRACTICE_AUTO){ G.dispatch('configure'); showConfig(); tour('practice'); return }
     setView('play');
-    await new Promise(res => tour('practice', res));
+    if (!link.seed) await new Promise(res => tour('practice', res));
     await startRound(link.seed ? {seed: link.seed} : {});
     if (link.challenge) note('challenge: same equations as the link you opened');
   } catch (err){ $('eq').textContent = 'could not load the equation bank'; console.error(err) }

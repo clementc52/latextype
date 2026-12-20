@@ -44,6 +44,7 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   await ev(() => { const b = document.getElementById('b-start'); b.style.display = 'inline-block'; b.disabled = false; b.click() }); await W(500);
   ok('A: forcing the hidden start button still starts nothing rated (the start path re-checks the gate)', (await gate()).shown && await ev(() => !__ltx.runCfg || !__ltx.runCfg.rated));
   await mode('practice'); await W(800);
+  await ev(() => { if (__ltx.G.state === 'CONFIGURATION') document.getElementById('b-start').click() }); await W(800);   // (ported: practice now starts on "start session")
   ok('A: practice works without an account', await ev(() => !!document.querySelector('#eq .katex')) && await vis('#inp'));
   await mode('learn'); await W(800);
   ok('A: Learn works without an account', await ev(() => !!document.querySelector('#lesson [data-ask], #ls-eq .katex')));
@@ -144,6 +145,7 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   ok('B: backend unreachable: rated survival is closed and says why (fail closed)', g.shown && /cannot be reached/.test(g.note) && g.btns[0][1], g.note);
   await p.click('#gate button[data-g=unrated]'); await W(300);
   await mode('practice'); await W(800);
+  await ev(() => { if (__ltx.G.state === 'CONFIGURATION') document.getElementById('b-start').click() }); await W(800);   // (ported: practice now starts on "start session")
   ok('B: during the outage practice still works', await ev(() => !!document.querySelector('#eq .katex')));
   outage = false; await p.reload({waitUntil: 'networkidle0'}); await W(1200);
   // deletion

@@ -32,7 +32,12 @@ const SHOTS = process.env.SHOTS || '';
     await typeIn(answerOf(s.t)); await p.keyboard.press('Enter'); return waitMove(key(s));
   }
   const last = () => ev(() => { const L = LessonUI.M.log; return L[L.length - 1] });
-  const leaves = sel => ev(sel => [...document.querySelectorAll(sel)].flatMap(E => [E, ...E.querySelectorAll('*')]).filter(x => !x.children.length && (x.textContent || '').trim()).map(x => { const r = x.getBoundingClientRect(); return {t: x.textContent.trim(), x0: r.left, y0: r.top, x1: r.right, y1: r.bottom} }), sel);
+  const leaves = sel => ev(sel => [...document.querySelectorAll(sel)].flatMap(E => [E, ...E.querySelectorAll('*')]).filter(x => !x.children.length && (x.textContent || '').trim()).map(x => { const r = x.getBoundingClientRect();
+    // (ported: glyphs are measured by their ink, as the outlines now are; the line box is taller than the glyph)
+    const cs = getComputedStyle(x), c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const rg = document.createRange(); rg.selectNodeContents(x); const tr = rg.getBoundingClientRect(), q = c.measureText(x.textContent);
+    const y0 = q.fontBoundingBoxAscent ? tr.top + q.fontBoundingBoxAscent - q.actualBoundingBoxAscent : r.top, y1 = q.fontBoundingBoxAscent ? tr.top + q.fontBoundingBoxAscent + q.actualBoundingBoxDescent : r.bottom;
+    return {t: x.textContent.trim(), x0: r.left, y0, x1: r.right, y1} }), sel);
   const box = cls => ev(cls => { const b = document.querySelector('#ls-eq .hl.' + cls); if (!b) return null; const r = b.getBoundingClientRect(); return {x0: r.left, y0: r.top, x1: r.right, y1: r.bottom} }, cls);
   const inside = (g, B) => g.x0 >= B.x0 - .5 && g.x1 <= B.x1 + .5 && g.y0 >= B.y0 - .5 && g.y1 <= B.y1 + .5;
 
@@ -56,7 +61,7 @@ const SHOTS = process.env.SHOTS || '';
   // highlighting: the fraction's box encloses every glyph of the drawing; the superscript's box only x^2
   await W(2400);    // let the first demonstration finish
   const all = await leaves('#ls-eq .katex-html'), fb = await box('sel');
-  ok('the selected fraction is outlined in the drawing, and the outline encloses numerator, bar and denominator', fb && all.length > 4 && all.every(g => inside(g, fb)), JSON.stringify(fb));
+  ok('the selected fraction is outlined in the drawing, and the outline encloses numerator, bar and denominator', fb && all.length > 4 && all.every(g => inside(g, fb)), JSON.stringify(fb) + JSON.stringify(all.filter(g => !inside(g, fb))));
   await p.click('#ls-pills [data-chunk="2"]'); await W(400);
   const sb = await box('sel'), two = all.find(g => g.t === '2'), rad = all.find(g => g.t === 'x' && g.y1 < two.y0 + 5);
   ok('selecting superscripts outlines x² in the denominator only', sb && inside(two, sb) && !inside(rad, sb) && (sb.x1 - sb.x0) < (fb.x1 - fb.x0) / 2, JSON.stringify(sb));
@@ -231,7 +236,10 @@ const SHOTS = process.env.SHOTS || '';
   // ================================================================ J. leaving and coming back; field preference
   await p.click('#g-mode button[data-v=practice]'); await W(900);
   const pr = await ev(() => ({lesson: getComputedStyle(document.getElementById('lesson')).display, stage: getComputedStyle(document.getElementById('stage')).display, state: __ltx.G.state}));
-  ok('switching to practice hides the lesson and starts a practice round', pr.lesson === 'none' && pr.stage !== 'none' && pr.state === 'ACTIVE', JSON.stringify(pr));
+  ok('(ported: practice now waits on "start session") switching to practice hides the lesson and shows the practice start screen', pr.lesson === 'none' && pr.stage !== 'none' && pr.state === 'CONFIGURATION', JSON.stringify(pr));
+  await p.keyboard.press('Enter'); await W(900);
+  const prs = await ev(() => __ltx.G.state);
+  ok('Enter starts the practice session', prs === 'ACTIVE', prs);
   const was = await ev(() => LessonUI.R.anchor.src);
   await p.click('#g-mode button[data-v=learn]'); await W(500);
   ok('coming back to learn resumes the same lesson', await ev(() => LessonUI.R.anchor.src) === was);

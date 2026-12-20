@@ -150,7 +150,9 @@ the account control replays any of them.
 - State: `localStorage['ltx-tours']`, ids `name@version` (bump one version to re-show one walkthrough). Signed-in
   players' state is also merged into their Auth user metadata (`ltx_tours`). Without storage, state lives for the tab.
 - Never starts by itself during a run, over a dialog, or in a tab opened from a multiplayer invitation link. Game
-  shortcuts are ignored while a walkthrough or its menu has the keyboard. Practice's first round waits for it.
+  shortcuts are ignored while a walkthrough or its menu has the keyboard. Practice waits on its "start session" screen.
+- The older browser suites (written when practice started by itself) run with `LTX_CONFIG.practiceAutoStartForTests`;
+  the site never sets it. t28, t30 and t33 test the "start session" screen.
 - Elements are found by `data-tour` attributes. Automated browsers get no walkthroughs unless
   `LTX_CONFIG.toursInTests` is set (`server/test/t33_tours.js`).
 

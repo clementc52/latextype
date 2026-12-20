@@ -200,14 +200,34 @@
   }
   /* highlight boxes over the drawing: KaTeX's marked spans do not always enclose what they draw (a fraction's span is
    * shorter than its denominator), so the box is the union of the drawn leaves (glyphs, rules, root signs) inside */
+  // ink extent of a text node below the top of its line box, measured on a canvas with the same font
+  let inkCv = null; const inkMemo = new Map();
+  function ink(t){
+    const cs = getComputedStyle(t.parentElement), font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, key = font + '\u0001' + t.nodeValue;
+    if (inkMemo.has(key)) return inkMemo.get(key);
+    let r = null;
+    try {
+      inkCv = inkCv || document.createElement('canvas').getContext('2d'); inkCv.font = font;
+      const q = inkCv.measureText(t.nodeValue);
+      if (q.fontBoundingBoxAscent > 0 && (q.actualBoundingBoxAscent || q.actualBoundingBoxDescent)) r = {top: q.fontBoundingBoxAscent - q.actualBoundingBoxAscent, bot: q.fontBoundingBoxAscent + q.actualBoundingBoxDescent};
+    } catch {}
+    inkMemo.set(key, r); return r;
+  }
   function boxOf(els){
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const E of els) for (const x of [E, ...E.querySelectorAll('*')]){
-      if (x.children.length && x.tagName !== 'svg') continue;
-      if (x.closest('svg') && x.tagName !== 'svg') continue;
-      if (!(x.tagName === 'svg' || x.classList.contains('frac-line') || x.classList.contains('hide-tail') || (x.textContent || '').trim())) continue;
-      const r = x.getBoundingClientRect(); if (!r.width && !r.height) continue;
-      x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+    const add = r => { if (!r.width && !r.height) return; x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom) };
+    for (const E of els){
+      // drawn rules and root signs
+      for (const x of [E, ...E.querySelectorAll('svg, .frac-line, .hide-tail')]) if (x.tagName === 'svg' || x.classList.contains('frac-line') || x.classList.contains('hide-tail')) add(x.getBoundingClientRect());
+      // every glyph, measured as text: a span can hold text beside a child span (\log draws "lo" then a span for "g")
+      const w = document.createTreeWalker(E, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()){
+        if (!t.nodeValue.trim() || t.parentElement.closest('svg, .katex-mathml')) continue;
+        const rg = document.createRange(); rg.selectNodeContents(t);
+        // the range is the font's line box, taller than the glyphs: trim it to the ink
+        const m = ink(t), rs = rg.getClientRects();
+        for (const r of rs) add(m ? {left: r.left, right: r.right, width: r.width, height: 1, top: r.top + m.top, bottom: r.top + m.bot} : r);
+      }
     }
     return x1 > x0 ? {x0, y0, x1, y1} : null;
   }
