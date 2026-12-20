@@ -179,6 +179,7 @@
     // personal bests: only what exists
     const B = [];
     if (rec.best_surv != null) B.push([rec.best_surv, 'rated survival', 'cleared']);
+    if (rec.best_surv_v1 != null) B.push([rec.best_surv_v1, 'rated survival, earlier rules', 'cleared']);   // never ranked with surv-2 runs
     if (rec.best_timed != null) B.push([`${rec.best_timed}/20`, 'ranked set', 'solved']);
     if (rec.matches) B.push([`${rec.wins}–${rec.matches - rec.wins}`, 'duels', 'won–lost']);
     if (rec.tournaments) B.push([rec.podiums, 'tournaments', `podiums of ${rec.tournaments}`]);
