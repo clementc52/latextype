@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;800&display=swap">
 <link rel="stylesheet" href="kx/katex.min.css">
-<link rel="stylesheet" href="vendor/driver/driver.css?v=20261220c">
+<link rel="stylesheet" href="vendor/driver/driver.css?v=20261220d">
 <style>
 :root{color-scheme:dark;--bg:#0a0a0b;--panel:#121214;--line:#232327;--dim:#80838a;--mid:#a6a9b0;--ink:#e2e3e6;--faint:#55585e;--hi:#ffffff;--err:#d65a4f;
  --t:255,255,255;--hover:#1c1c20;--scrim:rgba(5,5,6,.92);--on1:#26272b;--on2:#34363b;--on3:#3c3e43}
@@ -406,20 +406,61 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
 .av-f input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-height:44px;flex:1 1 260px}
 .av-f input:focus-visible{outline:1px solid var(--hi);outline-offset:1px}
 .av-c{display:flex;gap:10px;align-items:center;margin:6px 0;color:var(--mid);font-size:14px}.av-c input{width:18px;height:18px;accent-color:var(--ink)}
-.av-tabs{margin:4px 0 14px;flex-wrap:wrap}.av-tcr{margin:6px 0 4px}.av-big{font-size:40px;color:var(--hi);font-variant-numeric:tabular-nums;line-height:1.1}
-.av-pm{font-size:15px;color:var(--dim);margin-left:10px}.av-st{color:var(--mid);font-size:13px;margin:4px 0 10px}.av-rank{margin:8px 0}
-.rk{font-family:KaTeX_Main,'Times New Roman',serif;font-size:20px;color:var(--hi);padding:0 2px}.av-lb .rk,.av-play .rk,p .rk{font-size:15px}
+.rk{font-family:KaTeX_Main,'Times New Roman',serif;font-size:20px;color:var(--hi);padding:0 2px}.av-lb .rk,p .rk{font-size:15px}
 .rk-finite{font-style:italic;color:var(--mid)}.rk-aw{border-bottom:3px double var(--hi)}
-.av-lb tr.me td{color:var(--hi);font-weight:600}.av-scope button.on{color:var(--hi);border-color:var(--hi)}.av-play td:last-child{text-align:right}
+.av-lb tr.me td{color:var(--hi);font-weight:600}
 .av-sp{color:var(--mid);display:block;margin:6px 0 10px;max-width:100%;height:auto}.av-ach{margin:0;padding-left:18px;color:var(--mid)}
-@media(max-width:820px){.gate,.acctv{padding:18px 16px}.acct{margin-left:0}}
+/* header navigation and account (ux-2) */
+.hnav{display:flex;gap:2px;margin-left:auto;font-size:13px}.hnav .linkbtn{min-height:36px;padding:6px 8px;font-size:13px;color:var(--mid);text-decoration:none}.hnav .linkbtn:hover{color:var(--hi)}
+.hnav+.acct{margin-left:0}
+.acct .hb-join{min-height:32px;padding:4px 14px;font-size:13px;color:var(--bg);background:var(--ink);border-color:var(--ink);margin-left:6px}
+.acct .hb-join:hover{background:var(--hi);border-color:var(--hi)}
+.acct #acct-login{color:var(--mid);text-decoration:none}.acct #acct-login:hover{color:var(--hi)}
+.hb-user{text-decoration:none!important;color:var(--ink)!important}.hb-r{color:var(--mid);margin-left:6px}
+#acct-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.prov{color:var(--dim);font-weight:400}
+/* account pages */
+body.view-account main{justify-content:flex-start}body.view-account #w-len,body.view-account #w-n,body.view-account #w-time,body.view-account #w-field,body.view-account #w-sfmt{display:none!important}
+.acctv{max-width:920px}.rcs .rc:last-child:nth-child(odd){grid-column:1/-1}.acctv h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mid);font-weight:400;margin:28px 0 10px}.acctv h3 .k{text-transform:none;letter-spacing:0;margin-left:8px}
+.acctv h4{font-size:13px;color:var(--mid);font-weight:600;margin:18px 0 6px}
+.sr{position:absolute;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.av-why{list-style:none;padding:0;margin:4px 0 18px;color:var(--ink);font-size:14px;line-height:1.9}.av-why li::before{content:'›';color:var(--dim);margin-right:10px}
+.pf-id{display:flex;gap:12px;font-size:13px;min-height:4px}
+.pf-main{display:flex;align-items:flex-end;gap:18px;margin:2px 0 6px}
+.pf-big{font-size:64px;line-height:1;color:var(--hi);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-1px}.pf-big .prov{font-size:40px}
+.pf-side{display:flex;flex-direction:column;gap:4px;padding-bottom:6px}.pf-lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mid)}
+.pf-d{font-size:15px;font-variant-numeric:tabular-nums}.pf-d.up{color:var(--ink)}.pf-d.dn{color:var(--mid)}
+.pf-place{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:13px}.pf-dots{display:flex;gap:4px}.pf-dots i{width:8px;height:8px;border:1px solid var(--dim);border-radius:50%}.pf-dots i.on{background:var(--ink);border-color:var(--ink)}
+.pf-rank{display:flex;align-items:baseline;gap:10px;margin:10px 0 4px;font-size:13px}.pf-rank .rk{font-size:26px}
+.pf-next{display:flex;align-items:center;gap:10px;font-size:13px;max-width:420px}.pf-bar{flex:1;height:4px;background:var(--line);border-radius:2px;overflow:hidden}.pf-bar i{display:block;height:100%;background:var(--ink)}
+.pf-act{display:flex;gap:10px;margin:18px 0 4px;flex-wrap:wrap}
+.pf-bests{display:flex;flex-wrap:wrap;gap:12px 28px}.pf-bests div{display:flex;flex-direction:column;gap:2px;min-width:84px}.pf-bests b{font-size:22px;color:var(--hi);font-weight:600;font-variant-numeric:tabular-nums}.pf-bests span{font-size:13px;color:var(--mid)}.pf-bests .k{font-size:12px}
+.pf-disc svg{width:20px;height:20px;color:var(--dim)}
+.av-adv{margin-top:30px}.av-adv>summary{color:var(--dim)}.av-scroll{max-height:320px;overflow:auto}
+.rk-sum{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:13px;color:var(--mid);margin:2px 0 4px}.rk-sum b{font-size:20px;color:var(--hi);margin-right:6px;font-variant-numeric:tabular-nums}
+.rcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.rc{display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--panel)}.rc>svg{width:28px;height:28px;flex:none;color:var(--mid)}
+.rc-t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.rc-t b{color:var(--ink);font-weight:600}.rc-t span{font-size:13px;color:var(--mid)}.rc-t em{font-style:normal;font-size:12px;color:var(--dim)}
+.rc button{min-height:36px;padding:6px 14px;font-size:13px;white-space:nowrap}
+.lb-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:4px 0 14px}.lb-ctl .btns button{min-height:34px}
+.lb-ctl select{background:var(--bg);color:var(--ink);border:1px solid var(--line);font:inherit;font-size:13px;padding:6px 8px;min-height:36px;border-radius:4px}
+.av-lb{font-size:14px}.av-lb td{padding:8px}.lb-pos{width:3em;color:var(--dim)!important;font-variant-numeric:tabular-nums}.lb-r{text-align:right;font-variant-numeric:tabular-nums}.av-lb th:last-child,.av-lb td.lb-r{text-align:right}
+.av-lb tr.me td{background:var(--hover)}.lb-rk{width:4em}.lb-cty,.lb-uni{font-size:12px;margin-left:6px}
+.lb-empty{color:var(--mid);margin:18px 0}
+.fr-find input{flex:1 1 100%}#av-cty{flex:0 1 320px}.hb-user::after{content:'▾';margin-left:6px;color:var(--dim);font-size:11px}.fr-list{list-style:none;padding:0;margin:0}.fr-list li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.fr-list .sp{flex:1}.fr-list button{min-height:32px;padding:4px 12px;font-size:13px}.fr-n{color:var(--ink)}
+.st{border-top:1px solid var(--line);padding-top:2px}.st:first-of-type{border-top:0}.st h3{margin-top:18px}
+.st-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:10px 0;font-size:14px}.st-l{min-width:96px;color:var(--mid);font-size:13px}.st-row .btns{flex:0 0 auto}
+.st-danger{margin-top:26px}.st-danger h3{color:var(--err)}button.danger{color:var(--err);border-color:var(--err)}button.danger:hover{background:var(--err);color:var(--bg)}
+.r-nudge{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:6px 0 14px;font-size:13px;color:var(--mid)}.r-nudge button{min-height:32px;padding:4px 12px;font-size:13px}
+@media(max-width:820px){.gate,.acctv{padding:18px 16px}.hnav{margin-left:-8px}.hnav+.acct{margin-left:auto}.rcs{grid-template-columns:1fr}.pf-big{font-size:52px}}
 </style>
 </head>
 <body>
 <div class="wrap">
  <header>
   <h1 class="logo">\LaTeX\text{type}<span>_</span></h1>
-  <div class="acct"><button id="theme-b" class="linkbtn" type="button" aria-pressed="false" title="switch theme">light</button><button id="acct-b" class="linkbtn" aria-haspopup="true" data-tour="account">sign in / register</button></div>
+  <nav class="hnav" aria-label="competition"><button id="nav-ranked" class="linkbtn" type="button" data-tour="nav-ranked">ranked</button><button id="nav-board" class="linkbtn" type="button" data-tour="nav-board">leaderboards</button></nav>
+  <div class="acct"><button id="theme-b" class="linkbtn" type="button" aria-pressed="false" title="switch theme">light</button><button id="acct-login" class="linkbtn" type="button">log in</button><button id="acct-b" class="hb-join" type="button" data-tour="account">sign up</button><div id="acct-menu" class="tour-menu" role="menu" aria-label="account" hidden></div></div>
   <nav class="opts" aria-label="settings">
    <div class="seg" id="w-mode" data-tour="modes"><span class="lbl" id="l-mode">mode</span><div class="btns" id="g-mode" role="group" aria-labelledby="l-mode"><button data-v="practice" class="on">practice</button><button data-v="compete">compete</button><button data-v="survival">survival</button><button data-v="multi">multiplayer</button><button data-v="learn">learn</button></div></div>
    <div class="seg" id="w-len" data-tour="difficulty"><span class="lbl" id="l-len">difficulty</span><div class="btns" id="g-len" role="group" aria-labelledby="l-len"><button data-v="adaptive">adaptive</button><button data-v="any" class="on">mixed</button><button data-v="easy">easy</button><button data-v="medium">medium</button><button data-v="hard">hard</button><button data-v="brutal">brutal</button></div></div>
@@ -554,6 +595,7 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
    <div>points<b id="r-pts">0</b></div><div>performance<b id="r-rat">0</b></div><div>wpm<b id="r-wpm">0</b></div><div>acc<b id="r-acc">0</b></div><div>solved<b id="r-sol">0</b></div><div id="rw-hint">hints<b id="r-hint">0</b></div><div id="rw-skip">skipped<b id="r-skip">0</b></div>
   </div>
   <div class="rmp" id="r-mp"></div>
+  <div class="r-nudge" id="r-nudge" hidden></div>
   <div class="lb" id="r-lb" hidden></div>
   <details class="how" id="r-an"><summary>analysis</summary><div id="r-an-body"></div></details>
   <details class="how" id="r-hist"><summary>expression history</summary><ol id="r-list"></ol></details>
@@ -584,40 +626,40 @@ body.view-account .stats,body.view-account .bar,body.view-account .stage,body.vi
  </div>
 </div>
 
-<script src="kx/katex.min.js?v=20261220c"></script>
-<script src="tex.js?v=20261220c"></script>
-<script src="canon.js?v=20261220c"></script>
-<script src="eqv/eqv.js?v=20261220c"></script>
-<script src="fsm.js?v=20261220c"></script>
-<script src="clock.js?v=20261220c"></script>
-<script src="ident.js?v=20261220c"></script>
-<script src="match.js?v=20261220c"></script>
-<script src="calib.js?v=20261220c"></script>
-<script src="glicko2.js?v=20261220c"></script>
-<script src="tcr.js?v=20261220c"></script>
-<script src="tcr3.js?v=20261220c"></script>
-<script src="mp.js?v=20261220c"></script>
-<script src="rated.js?v=20261220c"></script>
-<script src="align.js?v=20261220c"></script>
-<script src="struct.js?v=20261220c"></script>
-<script src="review.js?v=20261220c"></script>
-<script src="tutor.js?v=20261220c"></script>
-<script src="curriculum.js?v=20261220c"></script>
-<script src="lesson.js?v=20261220c"></script>
-<script src="lessonui.js?v=20261220c"></script>
-<script src="contest.js?v=20261220c"></script>
-<script src="plrate.js?v=20261220c"></script>
-<script src="editor.js?v=20261220c"></script>
-<script src="config.js?v=20261220c"></script>
-<script src="account.js?v=20261220c"></script>
-<script src="acctui.js?v=20261220c"></script>
-<script src="mpui.js?v=20261220c"></script>
-<script src="vendor/driver/driver.js.iife.js?v=20261220c"></script>
-<script src="tour.js?v=20261220c"></script>
+<script src="kx/katex.min.js?v=20261220d"></script>
+<script src="tex.js?v=20261220d"></script>
+<script src="canon.js?v=20261220d"></script>
+<script src="eqv/eqv.js?v=20261220d"></script>
+<script src="fsm.js?v=20261220d"></script>
+<script src="clock.js?v=20261220d"></script>
+<script src="ident.js?v=20261220d"></script>
+<script src="match.js?v=20261220d"></script>
+<script src="calib.js?v=20261220d"></script>
+<script src="glicko2.js?v=20261220d"></script>
+<script src="tcr.js?v=20261220d"></script>
+<script src="tcr3.js?v=20261220d"></script>
+<script src="mp.js?v=20261220d"></script>
+<script src="rated.js?v=20261220d"></script>
+<script src="align.js?v=20261220d"></script>
+<script src="struct.js?v=20261220d"></script>
+<script src="review.js?v=20261220d"></script>
+<script src="tutor.js?v=20261220d"></script>
+<script src="curriculum.js?v=20261220d"></script>
+<script src="lesson.js?v=20261220d"></script>
+<script src="lessonui.js?v=20261220d"></script>
+<script src="contest.js?v=20261220d"></script>
+<script src="plrate.js?v=20261220d"></script>
+<script src="editor.js?v=20261220d"></script>
+<script src="config.js?v=20261220d"></script>
+<script src="account.js?v=20261220d"></script>
+<script src="acctui.js?v=20261220d"></script>
+<script src="mpui.js?v=20261220d"></script>
+<script src="vendor/driver/driver.js.iife.js?v=20261220d"></script>
+<script src="tour.js?v=20261220d"></script>
 <script>window.LTX_STANDALONE = 1</script>
-<script src="vendor/mqtt.min.js?v=20261220c"></script>
-<script src="relay.js?v=20261220c"></script>
-<script src="app.js?v=20261220c"></script>
+<script src="vendor/mqtt.min.js?v=20261220d"></script>
+<script src="relay.js?v=20261220d"></script>
+<script src="app.js?v=20261220d"></script>
 <div class="rv-pop" id="rv-pop" hidden role="tooltip"></div>
 </body>
 </html>

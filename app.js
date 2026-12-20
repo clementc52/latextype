@@ -827,7 +827,7 @@ function end(){
   $('r-lb').hidden = !sv; if (sv) renderBoards();
   renderReview(round.list.filter(r => r.kind !== 'earlier'));
   $('r-stats').hidden = false;
-  $('r-mp').hidden = cfg.mode !== 'multi'; mpStandings();
+  $('r-mp').hidden = cfg.mode !== 'multi'; mpStandings(); nudge(runCfg.mode, round.solved);
   $('sharerow').hidden = true;
   $('r-menu').textContent = cfg.mode === 'multi' ? 'leave room' : 'change settings';
   $('r-again').textContent = cfg.mode === 'multi' ? 'back to room' : 'next round'; $('r-again').insertAdjacentHTML('beforeend', '<kbd>↵</kbd>');
@@ -1816,6 +1816,10 @@ AcctUI.init({
   setView, esc,
   play(fmt){ if (G.inRun() && runCfg?.rated) return note('finish the current rated run first'); cfg.mode = 'survival'; cfg.sfmt = fmt; store.cfg3 = cfg; save(); paintAll(); enterMode() },
   match: id => srvPlayMatch(id), queue: friend => srvQueue(friend), queueStop: () => srvQueueStop(),
+  mp(intent){ if (G.inRun() && runCfg?.rated) return note('finish the current rated run first'); cfg.mode = 'multi'; store.cfg3 = cfg; save(); paintAll(); MP.legacy = false; setView('mpx'); MPUI.open(intent) },
+  theme: () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+  setTheme(t){ if ((t === 'light') !== (document.documentElement.dataset.theme === 'light')) $('theme-b').click() },
+  scan: () => !!cfg.scan, setScan(on){ if (!!cfg.scan !== !!on) $('b-scan').click() },
   back(v){ if (v === 'gate' && AcctUI.gateOpen) return setView('gate'); enterMode() },
   resume(x){
     // verified: straight back to what the gate interrupted, with the same settings (a rated run still needs its explicit commit)
@@ -2338,6 +2342,15 @@ function eqBar(){
 }
 $('eq').addEventListener('scroll', eqBar, {passive: true}); addEventListener('resize', eqBar);
 $('b-scan').onclick = () => { cfg.scan = !cfg.scan; store.cfg3 = cfg; save(); paintAll() };
+// after a finished practice session, signed out: one quiet line offering a free account (never during play; "not now" for this tab)
+function nudge(mode, solved){
+  const el = $('r-nudge'), S = Account.state(); let off = false; try { off = sessionStorage.getItem('ltx-nudge') === '1' } catch {}
+  el.hidden = !(mode === 'practice' && solved >= 5 && !S.me && S.backend === 'up' && !off);
+  if (!el.hidden) el.innerHTML = '<span>Keep your progress and get a rating. It is free.</span><button class="on" type="button" data-n="go">sign up</button><button class="linkbtn" type="button" data-n="no">not now</button>';
+}
+$('r-nudge').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; $('r-nudge').hidden = true;
+  if (b.dataset.n === 'no'){ try { sessionStorage.setItem('ltx-nudge', '1') } catch {} return }
+  $('over').classList.remove('show'); AcctUI.open('create') });
 // light / dark theme: the choice is remembered; with none, the system setting decides (set before paint in index.html)
 function paintTheme(){ const light = document.documentElement.dataset.theme === 'light', b = $('theme-b');
   b.textContent = light ? 'dark' : 'light'; b.setAttribute('aria-pressed', String(light)); b.setAttribute('aria-label', light ? 'switch to dark theme' : 'switch to light theme') }

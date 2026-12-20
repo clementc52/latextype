@@ -306,9 +306,16 @@
       // social and leaderboards
       async friend_add(req){ const u = await auth(req); await limit(u, 'social'); return call('friend_request', {p_user: u.id, p_name: String(req.body.name || '')}) },
       async friend_remove(req){ const u = await auth(req); await limit(u, 'social'); await call('friend_remove', {p_user: u.id, p_name: String(req.body.name || '')}); return {ok: true} },
+      async user_search(req){ const u = await auth(req); await limit(u, 'read'); const q = String(req.body.q || '').slice(0, 20);
+        return {users: q.trim().length < 2 ? [] : await call('user_search', {p_user: u.id, p_q: q})} },
       async friends(req){ const u = await auth(req); await limit(u, 'read'); return {friends: await call('friend_list', {p_user: u.id})} },
-      async leaderboard(req){ const u = await auth(req); await limit(u, 'read');
-        const scope = ['global', 'country', 'university', 'friends', 'nearby'].includes(req.body.scope) ? req.body.scope : 'global';
+      async leaderboard(req){
+        // signed out (or not yet verified): the global boards only, read anonymously
+        let u = null; try { u = await auth(req) } catch (e) { if (!(e instanceof Fail) || (e.status !== 401 && e.status !== 403)) throw e }
+        if (u) await limit(u, 'read');
+        const scope = !u ? 'global' : ['global', 'country', 'university', 'friends', 'nearby'].includes(req.body.scope) ? req.body.scope : 'global';
+        if (!u){ const disc = ['speed', 'endurance', 'arena'].includes(req.body.disc) ? req.body.disc : null;
+          return disc ? call('mp_leaderboard', {p_user: null, p_disc: disc, p_scope: 'global', p_value: '', p_limit: 50}) : call('leaderboard', {p_user: null, p_scope: 'global', p_value: '', p_limit: 50}) }
         if (['speed', 'endurance', 'arena'].includes(req.body.disc)) return call('mp_leaderboard', {p_user: u.id, p_disc: req.body.disc, p_scope: scope, p_value: String(req.body.value || ''), p_limit: Math.min(100, +req.body.limit || 50)});
         return call('leaderboard', {p_user: u.id, p_scope: scope, p_value: String(req.body.value || ''), p_limit: Math.min(100, +req.body.limit || 50)}) },
 

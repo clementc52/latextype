@@ -16,9 +16,11 @@
   'use strict';
   const VERSION = 'tour-1', KEY = 'ltx-tours', SKEY = 'ltx-tour-tab';
   const IDS = {basics: 'basics@1', practice: 'practice@1', compete: 'compete@1', survival: 'survival@1', ranked: 'ranked@1', learn: 'learn@1',
-    speed: 'speed@1', endurance: 'endurance@1', arena: 'arena@1'};
+    speed: 'speed@1', endurance: 'endurance@1', arena: 'arena@1', rankedhub: 'rankedhub@1', boards: 'boards@1'};
   const MENU = [['basics', 'basics'], ['practice', 'practice'], ['compete', 'compete'], ['survival', 'survival'], ['ranked', 'ranked play'], ['learn', 'learn'],
-    ['speed', 'multiplayer: Speed'], ['endurance', 'multiplayer: Endurance'], ['arena', 'multiplayer: Arena']];
+    ['speed', 'multiplayer: Speed'], ['endurance', 'multiplayer: Endurance'], ['arena', 'multiplayer: Arena'], ['rankedhub', 'ranked screen'], ['boards', 'leaderboards']];
+  // walkthroughs of account pages (acctui.js): page name -> walkthrough
+  const PAGE = {ranked: 'rankedhub', board: 'boards'}, PAGE_OF = {rankedhub: 'ranked', boards: 'board'};
   const $ = id => document.getElementById(id);
   const T = s => `[data-tour="${s}"]`;
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } };
@@ -276,6 +278,13 @@
       P('mx-endurance', 'Endurance', 'One expression per round, for everyone. The time allowed shrinks; miss it and you are out.'),
       P('mx-actions', 'Play', 'Ranked: find a match. Casual: create or join a room.')
     ],
+    rankedhub: () => [
+      P('rk-tcr', 'TCR', 'These four count toward your overall rating.'),
+      P('rk-mp', 'Multiplayer', 'Each discipline has its own rating. Speed and Endurance also count toward your TCR.', {side: 'top'})
+    ],
+    boards: () => [
+      P('lb-kind', 'Boards', 'Overall TCR or one discipline. The menu beside it picks global, country, university, friends or near your rating.')
+    ],
     arena: () => [
       P('mx-arena', 'Arena', 'Ten problems open at once. The first three to solve each one score. <kbd>alt a</kbd>–<kbd>j</kbd> picks a problem.'),
       P('mx-actions', 'Play', 'Ranked: find a match. Casual: create or join a room.')
@@ -319,6 +328,14 @@
     else if (ranked && !seen('ranked')) want = 'ranked';
     if (want && !isActive()) later(() => startMode(want));
   }
+  // an account page is showing (ranked, leaderboards)
+  function page(pt){
+    const name = PAGE[pt]; if (!name) return;
+    let want = null;
+    if (forced === name){ want = name; forced = null }
+    else if (quiet() && !seen(name)) want = name;
+    if (want && !isActive()) later(() => startMode(want));
+  }
   const waitFor = (f, ms) => new Promise(res => { const t0 = Date.now(); (function poll(){ if (f() || Date.now() - t0 > ms) return res(); setTimeout(poll, 80) })() });
 
   // replay from the help menu: switch to the walkthrough's mode (the game confirms leaving a run), then run it
@@ -327,6 +344,7 @@
     if (!IDS[name]) return;
     closeMenu(false);
     forced = name;
+    if (PAGE_OF[name]){ if (root.AcctUI) root.AcctUI.go(PAGE_OF[name]); return }
     ctx.goMode(MODE_OF[name], name);
     setTimeout(() => { if (forced === name && !isActive()) forced = null }, 5000);   // the mode could not show it (no game server, a room open…)
   }
@@ -373,7 +391,7 @@
     const A = acct(); if (A && A.onChange) A.onChange(() => { pull() }); pull();
     if (!root.driver || !root.driver.js) console.warn('walkthroughs: Driver.js did not load');
   }
-  const api = {VERSION, IDS, init, firstRun, enter, mpHome, replay, active: owns, isActive, stop, stateOf, seen, mark,
+  const api = {VERSION, IDS, init, firstRun, enter, mpHome, page, replay, active: owns, isActive, stop, stateOf, seen, mark,
     _sb: () => ({...sb, want: sb.want}), _cfg: () => drv && drv.getConfig(), SB, _mem: () => mem, get stored(){ return stored }};
   root.Tours = api;
 })(typeof self !== 'undefined' ? self : this);

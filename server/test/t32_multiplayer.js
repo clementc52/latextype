@@ -203,12 +203,15 @@ const GATE = 'A verified account is required. This mode contributes to your TeX 
   t = await txt(p5);
   ok('two players matched: a ranked room with a ready check, no host, no settings (ported: shorter room line)', /Ranked speed/.test(t) && !/official TCR/.test(t) && /Ready check/.test(t), t.slice(0, 200));
 
-  await p1.click('#acct-b'); await W(700); await ev(p1, () => document.querySelector('#acctv [data-pt=board]').click()); await W(1200);
-  await p1.click('#acctv button[data-lbd=speed]'); await W(1200);
-  const lb = await ev(p1, () => document.getElementById('acctv').innerText);
-  ok('leaderboards: overall TCR plus separate Speed, Endurance and Arena boards', /overall TCR/.test(lb) && /Endurance/.test(lb) && /conservative/.test(lb), lb.slice(0, 200));
-  await ev(p1, () => document.querySelector('#acctv [data-pt=rating]').click()); await W(1200);
-  ok('profile lists the multiplayer disciplines separately from the TCR', /multiplayer disciplines/.test(await ev(p1, () => document.getElementById('acctv').innerText)));
+  await ev(p1, () => document.querySelector('#nav-board').click()); await W(1200);
+  await ev(p1, () => document.querySelector('#acctv button[data-lbd=speed]').click()); await W(1200);
+  const lb = await ev(p1, () => { document.querySelector('#acctv details').open = true; return document.getElementById('acctv').innerText });
+  ok('(ported: ux-2) leaderboards: overall TCR plus separate Speed, Endurance and Arena boards; ordering explained under who is listed', /TCR/.test(lb) && /Speed/.test(lb) && /Endurance/.test(lb) && /Arena/.test(lb) && /conservative/.test(lb), lb.slice(0, 200));
+  await ev(p1, () => AcctUI.go('profile')); await W(1200);
+  ok('(ported: ux-2) profile lists the multiplayer ratings separately from the TCR', /multiplayer ratings/i.test(await ev(p1, () => document.getElementById('acctv').innerText)));
+  await ev(p1, () => AcctUI.go('ranked')); await W(800);
+  await ev(p1, () => document.querySelector('#acctv [data-a=p-mp-arena]').click()); await W(1200);
+  ok('(new: ux-2) ranked Arena on the ranked screen opens multiplayer with Arena and ranked rules', await ev(p1, () => document.body.classList.contains('view-mpx') && MPUI.state.disc === 'arena' && MPUI.state.ranked));
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`t32_multiplayer (local emulation): ${R.filter(Boolean).length}/${R.length} pass`);
   await b.close(); process.exit(R.every(Boolean) ? 0 : 1);

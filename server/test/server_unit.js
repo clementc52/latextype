@@ -244,7 +244,17 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   ok('friends board lists the player and their accepted friends', (await req(C.tok, {op: 'leaderboard', scope: 'friends'})).body.rows.map(r => r.username).sort().join() === 'carol,dave');
   const dT = Math.round(+(await db.query('select tcr from public.ratings3 where user_id = $1', [D.id])).rows[0].tcr), nb = (await req(D.tok, {op: 'leaderboard', scope: 'nearby'})).body.rows;
   ok('nearby board: players within 150 points, provisional included', nb.some(r => r.me) && nb.every(r => Math.abs(r.tcr - dT) <= 150) && nb.some(r => r.status === 'provisional'), JSON.stringify(nb.map(r => [r.username, r.tcr])));
+  // ux-2: anonymous global boards and username search for friends
+  const anonB = await req(null, {op: 'leaderboard', scope: 'friends'});
+  ok('signed out: the global board is readable (other scopes fall back to global), with no "me"', anonB.status === 200 && anonB.body.scope === 'global' && anonB.body.rows.some(r => r.username === 'carol') && anonB.body.me == null, JSON.stringify(anonB.body).slice(0, 160));
+  ok('signed out: a discipline board is readable too', (await req(null, {op: 'leaderboard', disc: 'speed'})).status === 200);
+  const us = (await req(D.tok, {op: 'user_search', q: 'CA'})).body.users || [];
+  ok('username search: prefix, case-insensitive, with friend state', us.length === 1 && us[0].username === 'carol' && us[0].friend === 'accepted', JSON.stringify(us));
+  ok('username search: needs 2 characters, never lists yourself, treats % and _ literally', ((await req(D.tok, {op: 'user_search', q: 'c'})).body.users || []).length === 0
+    && !((await req(D.tok, {op: 'user_search', q: 'da'})).body.users || []).some(u => u.username === 'dave') && ((await req(D.tok, {op: 'user_search', q: '%a'})).body.users || []).length === 0);
+  ok('username search needs a signed-in player', (await req(null, {op: 'user_search', q: 'ca'})).status === 401);
   await req(C.tok, {op: 'settings', public: false});
+  ok('a private profile is not found by search', ((await req(D.tok, {op: 'user_search', q: 'car'})).body.users || []).length === 0);
   ok('a private profile disappears from every board', !(await req(D.tok, {op: 'leaderboard', scope: 'global'})).body.rows.some(r => r.username === 'carol'));
   await db.query(`update public.ratings3 set last_at = now() - interval '90 days' where user_id = $1`, [C.id]); await req(C.tok, {op: 'settings', public: true});
   ok('an inactive player (60 days) is not on the global board', !(await req(D.tok, {op: 'leaderboard', scope: 'global'})).body.rows.some(r => r.username === 'carol'));

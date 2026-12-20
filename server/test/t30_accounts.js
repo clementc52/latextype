@@ -28,13 +28,14 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
 
   // ---------------------------------------------------------------- A. no backend (the page as deployed now)
   await p.goto(URL, {waitUntil: 'networkidle0'}); await ev(() => { localStorage.clear(); sessionStorage.clear() }); await p.reload({waitUntil: 'networkidle0'}); await W(600);
-  ok('A: the account control sits in the header and offers sign in / register', (await ev(() => document.getElementById('acct-b').textContent)) === 'sign in / register' && await vis('header .acct'));
+  // (ported: ux-2 header) with no account service the header offers no sign-up, ranked or leaderboard links: nothing there would work
+  ok('(ported: ux-2) A: with no backend the header shows no sign up / log in / ranked / leaderboards (they would lead nowhere)', await ev(() => ['acct-b', 'acct-login', 'nav-ranked', 'nav-board'].every(id => document.getElementById(id).hidden)) && await vis('header .acct'));
   await mode('survival'); await sfmt('rated');
   let g = await gate();
   ok('A: rated survival without an account: the game area is replaced by the gate', g.shown && !(await vis('#stage')) && !(await vis('#blindbox')) && !(await vis('#b-start')));
   ok('A: the gate says "A verified account is required" with the owner\'s wording (ported: new wording)', g.h === 'A verified account is required' && g.p === GATE_TEXT, g.p);
   ok('A: three choices: Create free account, Sign in, Continue unrated', JSON.stringify(g.btns.map(x => x[0])) === '["Create free account","Sign in","Continue unrated"]');
-  ok('A: with no backend, registration is unavailable and says so (fail closed, not a dead end)', g.btns[0][1] && g.btns[1][1] && !g.btns[2][1] && /not switched on/.test(g.note), g.note);
+  ok('(ported: ux-2 wording) A: with no backend, registration is unavailable and says so (fail closed, not a dead end)', g.btns[0][1] && g.btns[1][1] && !g.btns[2][1] && /not available/.test(g.note), g.note);
   ok('A: no rated attempt was created behind the gate', await ev(() => !JSON.parse(localStorage.getItem('ltx-rated') || '{"attempts":[]}').attempts.length));
   await shot('a1_gate_no_backend');
   await p.click('#gate button[data-g=unrated]'); await W(500);
@@ -54,8 +55,8 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   ok('A: choosing ranked rules for a room opens the same gate', g.shown && g.h === 'A verified account is required');
   await p.click('#gate button[data-g=unrated]'); await W(400);
   ok('A: Continue unrated from rooms keeps casual rules', await ev(() => document.querySelector('#nc-rules button.on')?.dataset.v === 'casual'));
-  await p.click('#acct-b'); await W(300);
-  ok('A: the account page explains that accounts are not available, and what still works', /not switched on/.test(await ev(() => document.getElementById('acctv').innerText)) && /Learn need no account/.test(await ev(() => document.getElementById('acctv').innerText)));
+  await ev(() => AcctUI.open('create')); await W(300);
+  ok('(ported: ux-2 wording) A: the account page says accounts are not available, and what still works', /not available/.test(await ev(() => document.getElementById('acctv').innerText)) && /Practice, Learn and casual play work without one/.test(await ev(() => document.getElementById('acctv').innerText)));
   await p.keyboard.press('Escape'); await W(300);
 
   // ---------------------------------------------------------------- B. local emulation of the backend
@@ -64,7 +65,7 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   await p.setRequestInterception(true);
   p.on('request', async rq => {
     if (!rq.url().startsWith(SB)) return rq.continue();
-    const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'POST, OPTIONS'};
+    const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS'};
     if (rq.method() === 'OPTIONS') return rq.respond({status: 204, headers: cors, body: ''});
     if (outage) return rq.respond({status: 503, headers: cors, contentType: 'application/json', body: '{"error":"unavailable"}'});
     try { const [st, body] = await be.handle(rq.url(), rq.method(), rq.headers(), rq.postData()); rq.respond({status: st, headers: cors, contentType: 'application/json', body: body == null ? '' : JSON.stringify(body)}) }
@@ -90,6 +91,7 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   const back = await ev(() => ({mode: __ltx.cfg.mode, sfmt: __ltx.cfg.sfmt, view: document.body.className, start: document.getElementById('b-start').textContent, cfgmsg: document.querySelector('#eq .cfgmsg')?.innerText || ''}));
   ok('B: after verification the player is back on rated survival with the same settings, ready to commit', back.mode === 'survival' && back.sfmt === 'rated' && /view-config/.test(back.view) && /start/.test(back.start) && /rated survival/.test(back.cfgmsg), JSON.stringify(back));
   ok('B: the header shows the username (no rank until the rating is established)', /Learner_1/.test(await ev(() => document.getElementById('acct-b').textContent)));
+  ok('(new: ux-2) B: signed in, the header has no sign up / log in, and the username opens a menu', await ev(() => document.getElementById('acct-login').hidden && document.getElementById('acct-b').getAttribute('aria-haspopup') === 'menu'));
   await shot('b1_rated_config_signed_in');
   // a server-run rated run
   await p.click('#b-start'); await W(400);
@@ -114,22 +116,25 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   await shot('b2_rated_result');
   await ev(() => { document.getElementById('over').classList.remove('show') });
   // the profile page
-  await p.click('#acct-b'); await W(800);
-  const prof = await ev(() => document.getElementById('acctv').innerText);
-  await ev(() => document.querySelector('#acctv [data-pt=settings]').click()); await W(500);
+  await p.click('#acct-b'); await W(200);
+  const items = await ev(() => [...document.querySelectorAll('#acct-menu [data-m]')].map(b => b.dataset.m).join());
+  ok('(new: ux-2) B: the username menu offers profile, ranked, friends, settings and sign out', items === 'profile,ranked,friends,settings,signout', items);
+  await p.click('#acct-menu [data-m=profile]'); await W(800);
+  const prof = await ev(() => document.getElementById('acctv').innerText), adv = await ev(() => { const d = document.querySelector('#acctv .av-adv'); d.open = true; return d.innerText });
+  await p.click('#acct-b'); await W(200); await p.click('#acct-menu [data-m=settings]'); await W(500);
   const prof2 = await ev(() => document.getElementById('acctv').innerText);
-  // tcr-3 (ported): the rating and the privacy settings are on separate tabs of the account page
-  ok('B: the profile shows username, TCR with its uncertainty, history, fields and (on its own tab) privacy settings', /Learner_1/.test(await ev(() => document.getElementById('acct-b').textContent)) && /±/.test(prof) && /history/.test(prof) && /by mathematical field/.test(prof) && /privacy/.test(prof2) && /download my data/.test(prof2), prof.slice(0, 200));
+  // (ported: ux-2) the profile leads with the TCR; uncertainty, fields and history sit in "detailed statistics"; settings are their own page
+  ok('(ported: ux-2) B: the profile shows the TCR and play ranked; uncertainty, history and fields are under detailed statistics; settings have privacy and data', /Learner_1/.test(await ev(() => document.getElementById('acct-b').textContent)) && /TCR/.test(prof) && /play ranked/.test(prof) && !/±/.test(prof.split('detailed statistics')[0]) && /±/.test(adv) && /rating history/.test(adv) && /by mathematical field/.test(adv) && /PRIVACY/i.test(prof2) && /download my data/.test(prof2), prof.slice(0, 200));
   ok('B: the email address appears nowhere on the page', !(await ev(() => document.body.innerText.toLowerCase().includes('learner@example.org'))));
   await shot('b3_profile');
   await p.click('#acctv [data-a=export]'); await W(800);
   ok('B: personal data export downloads', /Downloaded/.test(await ev(() => document.getElementById('av-msg').textContent)));
-  await p.click('#acctv [data-set=sync]'); await W(800);
+  await p.click('#acctv [data-set=sync]'); await W(1000);
   ok('B: learning sync is an opt-in setting saved to the account', await ev(() => Account.state().me.settings.sync_learning === true));
   await p.click('#acctv [data-a=signout]'); await W(600);
-  ok('B: sign out revokes the session and the header offers sign in again', await ev(() => !Account.state().session && document.getElementById('acct-b').textContent === 'sign in / register') && be.access.size === 0);
+  ok('(ported: ux-2 header) B: sign out revokes the session and the header offers sign up and log in again', await ev(() => !Account.state().session && document.getElementById('acct-b').textContent === 'sign up' && !document.getElementById('acct-login').hidden) && be.access.size === 0);
   // enumeration: the same message for an unknown address
-  await ev(() => document.querySelector('#acctv [data-tab=signin]').click()); await W(200);
+  await p.click('#acct-login'); await W(300);
   await ev(() => { document.getElementById('av-email').value = '' }); await p.type('#av-email', 'nobody@example.org'); await p.keyboard.press('Enter'); await W(800);
   const mU = await ev(() => document.getElementById('av-msg').textContent);
   await ev(() => document.querySelector('#acctv [data-a=other]')?.click()); await W(200);
@@ -149,8 +154,7 @@ const GATE_TEXT = 'A verified account is required. This mode contributes to your
   ok('B: during the outage practice still works', await ev(() => !!document.querySelector('#eq .katex')));
   outage = false; await p.reload({waitUntil: 'networkidle0'}); await W(1200);
   // deletion
-  await p.click('#acct-b'); await W(600);
-  await ev(() => document.querySelector('#acctv [data-pt=settings]').click()); await W(400);
+  await ev(() => AcctUI.go('settings')); await W(600);
   await p.click('#acctv [data-a=delete]'); await W(300);
   await p.type('#av-del', 'Learner_1'); await p.keyboard.press('Enter'); await W(1000);
   const left = (await be.db.query(`select (select count(*) from auth.users)::int as u, (select count(*) from public.rating_events)::int as e, (select count(*) from public.profiles)::int as p`)).rows[0];

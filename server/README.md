@@ -19,7 +19,8 @@ Status: **deployed 2026-12-18** to the Supabase project `vruywzqztbcuxfnadmro` (
 - Email: custom SMTP is set and the templates send the 6-digit code.
 - Later deploys: TCR-3 (migration `20261218100000_tcr3`, ranked set, duels, tournaments, leaderboards) and multiplayer
   mp-1 (migrations `20261219000000_mp`, `20261219000100_mp_search_path`; Speed, Endurance, Arena, ranked queues,
-  discipline ratings). The `game` function's imports are pinned to the commit named in `functions/game/index.ts`.
+  discipline ratings), and ux-2 (migration `20261220000000_user_search`: friend search over public profiles;
+  the global leaderboards can be read signed out). The `game` function's imports are pinned to the commit named in `functions/game/index.ts`.
 
 ## What is here
 
@@ -30,7 +31,7 @@ Status: **deployed 2026-12-18** to the Supabase project `vruywzqztbcuxfnadmro` (
 | `supabase/functions/_shared/handlers.js` | All request logic, shared with the tests |
 | `supabase/functions/_shared/game/` | Copies of `tcr.js`, `rated.js`, `canon.js`, `eqv/eqv.js`, `glicko2.js` and the checker's verified-command list (`node tools/server/sync_shared.js`) |
 | `supabase/config.toml` | Auth settings the code relies on (email OTP, 10-minute codes, refresh-token rotation) |
-| `test/server_unit.js` | 57 checks: real PostgreSQL 17 (PGlite) running the migration; Supabase Auth emulated |
+| `test/server_unit.js` | 120 checks: real PostgreSQL 17 (PGlite) running the migration; Supabase Auth emulated |
 | `test/t30_accounts.js` | 38 browser checks: the page with no backend (real), and with the emulated backend |
 | `test/emu.js` | The local emulation used by the browser checks |
 
