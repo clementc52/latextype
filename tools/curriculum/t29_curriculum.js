@@ -82,7 +82,7 @@ const Cur = require('../../curriculum.js');
   const e1 = await ev(() => ({fb: document.getElementById('lk-fb').innerText, done: LessonUI.curTask()?.done}));
   ok('an answer that draws the same but skips the practised command is not accepted, and says why', !e1.done && /practises \\left/.test(e1.fb), JSON.stringify(e1));
   await typeIn('\\left(\\frac{1}{2}\\right)'); await p.keyboard.press('Enter'); await W(400);
-  ok('…with the command it is accepted', await ev(() => /Right/.test(document.getElementById('lk-fb')?.innerText || '') || LessonUI.curTask()?.target !== '\\left(\\frac{1}{2}\\right)'));
+  ok('…with the command it is accepted (ported: praise wording)', await ev(() => /Correct/.test(document.getElementById('lk-fb')?.innerText || '') || LessonUI.curTask()?.target !== '\\left(\\frac{1}{2}\\right)'));
   await ev(() => { const l = Lesson.lessonById('histor'); LessonUI.start({kind: 'lesson', lesson: l, units: l.units}, {fresh: true});
     const R = LessonUI.R, i = R.chunks.findIndex(c => c.unit === 'histor'); const c = R.chunks[i];
     c.tasks = [{type: 'build', unit: 'histor', target: '\\frac{a}{b}', rewrite: '{a \\over b}', say: 'write {a \\over b} in modern LaTeX', guided: false, ev: 'recall', tries: 0, hints: 0, revealed: false, done: false, recorded: false}]; c.j = 0; LessonUI.select(i) }); await W(150);
@@ -91,7 +91,7 @@ const Cur = require('../../curriculum.js');
   const e2 = await ev(() => ({fb: document.getElementById('lk-fb').innerText, done: LessonUI.curTask()?.done}));
   ok('rewrite task: shows the old source; the old form is refused (plain TeX), even though it draws the same', /Old papers write/.test(rw) && !e2.done && /plain TeX/.test(e2.fb), JSON.stringify(e2));
   await typeIn('\\frac{a}{b}'); await p.keyboard.press('Enter'); await W(400);
-  ok('…the modern form is accepted', await ev(() => /Right/.test(document.getElementById('lk-fb')?.innerText || '') || LessonUI.curTask()?.target !== '\\frac{a}{b}'));
+  ok('…the modern form is accepted (ported: praise wording)', await ev(() => /Correct/.test(document.getElementById('lk-fb')?.innerText || '') || LessonUI.curTask()?.target !== '\\frac{a}{b}'));
   await shot('c3_rewrite');
 
   // 4. placement: four scripted learners (answers right up to a given stage, then "I don't know")
@@ -138,7 +138,7 @@ const Cur = require('../../curriculum.js');
   await ev(() => { const R = LessonUI.R; R.phase = 'end'; LessonUI.select('apply') }); await W(100);
   await ev(() => { LessonUI.R.phase = 'end'; document.querySelector('[data-act=skip]')?.click() }); await W(300);
   const sm = await ev(() => document.getElementById('ls-task').innerText);
-  ok('the summary recommends what is next (ported: "Why" line removed)', /next:/.test(sm), sm.slice(-240));
+  ok('the summary recommends what is next (ported: "Why" line removed; owner 2026-12-20 one-line end)', /Proceed to the next lesson: \S/.test(sm), sm.slice(-240));
   const page = await ev(() => document.body.innerText.toLowerCase());
   ok('learn mode shows no streaks, energy, lives or countdowns', !/streak|energy|hearts|lives left|countdown/.test(page.replace(/streak\s*\d+/g, '')), '');
   await shot('c5_summary');
@@ -166,7 +166,7 @@ const Cur = require('../../curriculum.js');
   ok('(new) placement: Enter moves on to the next item', t1 && t1.target !== t0.target && !(await ev(() => !!document.querySelector('[data-act=placenext]'))), JSON.stringify(t1));
   await typeIn(t1.target.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/, '{$1 \\over $2}')); await p.keyboard.press('Enter'); await W(300);
   const ok2 = await ev(() => document.getElementById('lk-fb').innerText);
-  ok('(new) placement: an answer that draws the same is right', /^Right/.test(ok2), ok2);
+  ok('(new) placement: an answer that draws the same is right (ported: owner 2026-12-20 praise wording)', /^Correct/.test(ok2), ok2);
 
   // 7. narrow screen: the curriculum and reference fit
   await p.setViewport({width: 390, height: 844}); await ev(() => LessonUI.toggleMap(true, 'reference')); await W(300);

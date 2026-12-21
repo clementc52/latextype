@@ -409,7 +409,7 @@
     if (!t.recorded) record(t, ok);
     if (ok){
       t.done = true;
-      fb(t, (t.pasted ? 'Right. (Pasted: not counted.)' : t.revealed ? 'Right. (Answer was shown: not counted.)' : t.tries === 1 ? (t.hints >= 2 ? 'Right, with help.' : 'Right.') : 'Right now.') + esc(note), 'good');
+      fb(t, (t.pasted ? 'Correct, but pasted answers do not count toward your progress.' : t.revealed ? 'Correct. The answer was shown, so this one does not count yet: it will come back.' : t.tries === 1 ? praise() : 'Correct this time. Good job!') + esc(note), 'good');
       if (t.type === 'whole' || t.type === 'apply') inkWhole(t, v, true);
       if (t.placement) return placementAfter(t, true);
       $('ls-panel').classList.add('ok');
@@ -435,12 +435,16 @@
     placementAfter(t, st === 'accept', v);
   }
   function tools(){ return {key: U.ctx.key, draws: s => !!kx(s), error: kerr} }
+  // praise for a right answer: a few warm variations, never the same one twice in a row
+  const PRAISE = ['Correct. Good job!', 'Correct. Well done!', 'Correct. Nice work!', 'Correct. Great job!', 'Correct. Excellent!', 'Correct. Keep it up!'];
+  let praiseLast = -1;
+  function praise(){ let i = Math.floor(Math.random() * PRAISE.length); if (i === praiseLast) i = (i + 1) % PRAISE.length; praiseLast = i; return PRAISE[i] }
   function fb(t, html, cls){ t.fb = html ? `<span class="${cls || ''}">${html}</span>` : ''; const el = $('lk-fb'); if (el) el.innerHTML = t.fb }
   function choose(k){
     const t = curTask(); if (!t || t.type !== 'predict' || t.done) return;
     const ok = k === t.answer; t.tries++;
     if (!t.recorded) record(t, ok);
-    if (ok){ t.done = true; taskPanel(chunkOf(), t); fb(t, 'Right.', 'good'); clearTimeout(U.advT); U.advT = setTimeout(advance, reduced() ? 250 : 700); progress() }
+    if (ok){ t.done = true; taskPanel(chunkOf(), t); fb(t, praise(), 'good'); clearTimeout(U.advT); U.advT = setTimeout(advance, reduced() ? 250 : 700); progress() }
     else { t.wrong = [...(t.wrong || []), k]; taskPanel(chunkOf(), t); fb(t, 'Not that one. Look at what each brace holds.', 'bad') }
   }
   // the whole expression: after a check, the constructions that are right are inked in the drawing
@@ -710,7 +714,7 @@
       placementPaint();
     };
     clearTimeout(U.advT);
-    if (ok){ fb(t, 'Right.', 'good'); U.advT = setTimeout(go, reduced() ? 200 : 600); return }
+    if (ok){ fb(t, praise(), 'good'); U.advT = setTimeout(go, reduced() ? 200 : 600); return }
     if (v === undefined) return go();   // skipped: straight on
     // a miss always shows the expected source, and waits: the learner sees why before moving on
     const why = v ? L().diagnose(v, t.target, tools()) : '';

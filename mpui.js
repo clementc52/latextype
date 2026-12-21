@@ -121,7 +121,7 @@
     if (r.status === 200){
       const b = r.body;
       if (b.state === 'accept' || b.state === 'void'){
-        U.msg = b.state === 'void' ? 'The checker could not decide on that answer: it is left out (no points, no penalty).' : '';
+        U.msg = b.state === 'void' ? 'The checker could not decide on that answer: it is left out (no points, no penalty).' : praise();
         if (U.v.match.disc === 'speed' && b.next){ U.v.match.items = [b.next]; resetInput() }
         else if (U.v.match.disc === 'arena'){ (U.v.match.mine.solved = U.v.match.mine.solved || []).push(k); delete U.drafts[k]; U.dirty = true; const nx = nextOpen(); if (nx >= 0) U.cur = nx; resetInput(true) }
         else if (U.v.match.disc === 'endurance'){ U.done = U.v.match.round_item; U.doneMs = b.ms; resetInput() }
@@ -137,6 +137,9 @@
   const claimsOf = j => (U.v?.match?.claims || []).filter(c => c.idx === j);
   const exhausted = j => claimsOf(j).length >= 3;
   function resetInput(keepDraft){ U.inp = keepDraft ? U.drafts[U.cur] || '' : ''; U.lastSent = ''; U.keys = 0; const ta = $('mx-inp'); if (ta){ ta.value = U.inp; $('mx-pv').innerHTML = U.inp ? kx(U.inp) : ''; ta.focus({preventScroll: true}) } }
+  const PRAISE = ['Correct. Good job!', 'Correct. Well done!', 'Correct. Nice work!', 'Correct. Great job!', 'Correct. Excellent!', 'Correct. Keep it up!'];
+  let praiseLast = -1;
+  function praise(){ let i = Math.floor(Math.random() * PRAISE.length); if (i === praiseLast) i = (i + 1) % PRAISE.length; praiseLast = i; return PRAISE[i] }
   function flash(t){ U.msg = t; const el = $('mx-note'); if (el) el.textContent = t }
   async function skip(){ const it = curItem(); if (!it) return; const r = await call('mp_skip', {match: U.v.match.id, k: it.k}); if (r.status === 200 && r.body.next){ U.v.match.items = [r.body.next]; resetInput(); paint() } }
   function choose(i){ if (!U.v?.match || U.v.match.disc !== 'arena') return; U.cur = i; U.lastSent = ''; paint(); resetInput(true) }

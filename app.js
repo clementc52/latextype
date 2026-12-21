@@ -742,12 +742,12 @@ function finish(kind, at){
   if (cur.srv) srvFill(round.list[round.list.length - 1]);
   if (runCfg.diff === 'adaptive' && kind !== 'pasted') irtUpdate(runCfg.im, cur.D, outcome(kind === 'solved', I, a, ms, cur.T));
   if (kind === 'solved'){
-    lastMsg = $('msg').textContent = `last: +${sc.pts} pts · ${(ms / 1000).toFixed(1)}s${I > 0 ? ` · credit ${Math.round(credit(I) * 100)}%` : ''}${streak >= 2 ? ` · streak ${streak + 1}` : ''}`;
+    lastMsg = $('msg').textContent = `${praiseLine()} +${sc.pts} pts · ${(ms / 1000).toFixed(1)}s${I > 0 ? ` · credit ${Math.round(credit(I) * 100)}%` : ''}${streak >= 2 ? ` · streak ${streak + 1}` : ''}`;
     // wpm counts what the player physically typed minus corrected-away text (insert/delete loops earn nothing), so a
     // shorter equivalent spelling is faster but not "more wpm"; ghosts and caret movement are never typing
     round.solved++; round.chars += Math.max(0, ed.entry - ed.corrections); round.net += ansLen; round.ms += ms; streak = I > 0 ? 0 : streak + 1;
   } else if (kind === 'pasted'){
-    lastMsg = $('msg').textContent = 'pasted answer: no points'; round.solved++; streak = 0;
+    lastMsg = $('msg').textContent = 'Correct, but pasted answers earn no points.'; round.solved++; streak = 0;
   } else { round.skips++; streak = 0; if (runCfg.mode !== 'survival') lastMsg = `skipped: ${sc.pts} pts` }
   round.ok += Math.max(0, ed.entry - ed.corrections); round.bad += ed.corrections;
   round.entered += obs.entered || 0; round.deleted += obs.deleted || 0;
@@ -768,6 +768,10 @@ function finish(kind, at){
   else G.after(wait, present, 'run');
   return true;
 }
+// a right answer gets a word of praise (a few variations, never the same twice in a row)
+const PRAISE = ['Correct. Good job!', 'Correct. Well done!', 'Correct. Nice work!', 'Correct. Great job!', 'Correct. Excellent!', 'Correct. Keep it up!'];
+let praiseLast = -1;
+function praiseLine(){ let i = Math.floor(Math.random() * PRAISE.length); if (i === praiseLast) i = (i + 1) % PRAISE.length; praiseLast = i; return PRAISE[i] }
 function solve(at){
   if (G.state !== 'ACTIVE') return;
   if (cur?.srv && !cur.srvOk) return;     // a server expression is solved only by the server's verdict

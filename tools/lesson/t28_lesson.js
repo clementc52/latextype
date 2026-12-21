@@ -267,7 +267,7 @@ const SHOTS = process.env.SHOTS || '';
   await p.focus('#lk-in'); await ev(() => document.getElementById('lk-in').dispatchEvent(new ClipboardEvent('paste', {bubbles: true})));
   await typeIn(answerOf(s.t)); await p.keyboard.press('Enter'); await W(400);
   lg = await last(); const fbp = (await T()).fb;
-  ok('a pasted answer finishes the task but counts as copying, never as knowledge', lg.items.every(([, e]) => e === 'copy') && /Pasted/.test(fbp), JSON.stringify(lg.items) + ' ' + fbp);
+  ok('a pasted answer finishes the task but counts as copying, never as knowledge (ported: praise wording)', lg.items.every(([, e]) => e === 'copy') && /pasted/i.test(fbp), JSON.stringify(lg.items) + ' ' + fbp);
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`t28_lesson: ${R.filter(Boolean).length}/${R.length} pass`);
   await b.close(); process.exit(R.every(Boolean) ? 0 : 1);
