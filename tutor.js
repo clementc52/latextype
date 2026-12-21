@@ -46,8 +46,16 @@
     'k:operatorname': 'named operators (\\operatorname)', 'k:stack': 'stacked symbols', 'k:labelled-arrow': 'labelled arrows'
   };
   const MATRIX = /^(pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|matrix|smallmatrix|array)\*?$/, ALIGNED = /^(aligned|align|gathered|split|alignat|alignedat|eqnarray|gather|multline)\*?$/;
-  const label = id => id.startsWith('c:') ? '\\' + id.slice(2) : id.startsWith('f:') ? id.slice(2) : LABEL[id] || id.slice(2);
-  const level = id => id[0] === 'c' ? 'command' : id[0] === 'f' ? 'family' : 'construction';
+  // skills of other learning tracks are namespaced: '<track>:<c|f|k>:<name>' (tikz:k:line, doc:k:section …). The maths
+  // ids keep their original form (c:frac, k:fraction, u:greek) and meaning; namespaced ids never start with c: f: k: u:.
+  const NS = /^([a-z][a-z0-9]*):([ckfu]):(.+)$/;
+  const EXT = {};                                     // labels registered by tracks (addLabels)
+  const nsOf = id => { const m = NS.exec(id); return m ? {track: m[1], lv: m[2], name: m[3]} : null };
+  const domainOf = id => { const m = nsOf(id); return m ? m.track : 'math' };
+  const label = id => { if (EXT[id]) return EXT[id]; const n = nsOf(id); if (n) return n.name.replace(/-/g, ' ');
+    return id.startsWith('c:') ? '\\' + id.slice(2) : id.startsWith('f:') ? id.slice(2) : LABEL[id] || id.slice(2) };
+  const level = id => { const n = nsOf(id), c = n ? n.lv : id[0]; return c === 'c' ? 'command' : c === 'f' ? 'family' : 'construction' };
+  const addLabels = o => Object.assign(EXT, o);
   const cmdOf = (B, n) => n.k === 'cmd' ? n.name : n.k === 'leaf' ? (/^\\([a-zA-Z]+)\*?$/.exec(B.src.slice(n.s, n.e).trim()) || [])[1] : null;
   // skill -> target node ids that carry it (its instances)
   function skillsOf(B){
@@ -165,13 +173,14 @@
       out.push({id: it.id, ev, ok: it.ok, L0: +L0.toFixed(3), L: +r.L.toFixed(3), due: r.fs ? r.fs.due : null});
     }
     // log (lesson-2 adds what the evaluation needs: task type, time taken, size of the target)
-    M.log = [...(M.log || []), {at: now, stage: meta.stage, focus: meta.focus, unseen: true, solved: !!meta.solved, firstTry: !!meta.firstTry, hints: meta.hints || 0, items: out.map(o => [o.id, o.ev, o.ok ? 1 : 0]),
+    M.log = [...(M.log || []), {at: now, ...(meta.track ? {track: meta.track} : {}), stage: meta.stage, focus: meta.focus, unseen: true, solved: !!meta.solved, firstTry: !!meta.firstTry, hints: meta.hints || 0, items: out.map(o => [o.id, o.ev, o.ok ? 1 : 0]),
       ...(meta.ctx ? {type: meta.ctx} : {}), ...(meta.ms ? {ms: Math.round(meta.ms)} : {}), ...(meta.size ? {size: meta.size} : {}), ...(meta.chars ? {chars: meta.chars} : {})}].slice(-1500);
     return out;
   }
   // evaluation measures, kept apart: completion of tutorials is not evidence of learning
-  function measures(M, since = 0){
-    const L = (M.log || []).filter(x => x.at >= since);
+  // per domain: the maths track by default (log entries without a track); other tracks pass their id
+  function measures(M, since = 0, domain = 'math'){
+    const L = (M.log || []).filter(x => x.at >= since && (x.track || 'math') === domain);
     const unseen = L.filter(x => x.stage === 'recall' || x.stage === 'transfer' || x.stage === 'review' || x.stage === 'placement');
     const ret = []; for (const x of L) for (const [id, ev, ok] of x.items) if (ev === 'retention') ret.push(ok);
     const tut = L.filter(x => x.stage === 'worked' || x.stage === 'faded');
@@ -182,8 +191,8 @@
       tutorials: {n: tut.length, done: tut.filter(x => x.solved).length}
     };
   }
-  function summary(M, now){
-    const ids = Object.keys(M.sk), by = {new: 0, learning: 0, practising: 0, mastered: 0, retained: 0};
+  function summary(M, now, domain = 'math'){
+    const ids = Object.keys(M.sk).filter(id => domainOf(id) === domain), by = {new: 0, learning: 0, practising: 0, mastered: 0, retained: 0};
     for (const id of ids) by[statusOf(M.sk[id])]++;
     const due = ids.filter(id => M.sk[id].fs && M.sk[id].fs.due <= now);
     const upcoming = ids.filter(id => M.sk[id].fs && M.sk[id].fs.due > now).sort((a, b) => M.sk[a].fs.due - M.sk[b].fs.due).slice(0, 6).map(id => ({id, due: M.sk[id].fs.due}));
@@ -295,6 +304,6 @@
     if (ex.intro && ex.focus && !(M.ws || []).includes(ex.focus)) M.ws = [...(M.ws || []), ex.focus];
   }
 
-  const api = {VERSION, skillsOf, label, level, LABEL, BKT, bkt, W, R, interval, fsrsInit, fsrsReview, DAY, model, rec, record, mastered, retained, statusOf, measures, summary, plan, stageFor, candidates, holes, remember, fragKey, WORKING_SET};
+  const api = {VERSION, skillsOf, label, level, LABEL, nsOf, domainOf, addLabels, BKT, bkt, W, R, interval, fsrsInit, fsrsReview, DAY, model, rec, record, mastered, retained, statusOf, measures, summary, plan, stageFor, candidates, holes, remember, fragKey, WORKING_SET};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Tutor = api;
 })(typeof window !== 'undefined' ? window : globalThis);

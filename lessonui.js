@@ -58,7 +58,7 @@
       try { U.data = await (await fetch('data/lessons.json')).json() } catch { U.data = {lessons: {}, papers: []} }
     }
     if (U.R && U.R.phase !== 'end') return paint();      // coming back to learn mode resumes the lesson
-    if (!U.M.asked && !Object.keys(U.M.sk).length) return ask();
+    if (!U.M.asked && !Object.keys(U.M.sk).some(id => Tu().domainOf(id) === 'math')) return ask();
     start(L().nextLesson(U.M, now(), {scored: true}));
   }
   function close(){ clearTimeout(U.demoT); clearTimeout(U.advT); if ($('lesson')) $('lesson').hidden = true }

@@ -1032,6 +1032,7 @@ function setView(v){
   MP.view = v;
   for (const c of ['view-play', 'view-browser', 'view-lobby', 'view-race', 'view-config', 'view-lesson', 'view-gate', 'view-account', 'view-mpx']) document.body.classList.toggle(c, c === 'view-' + v);
   if (v !== 'lesson' && window.LessonUI) LessonUI.close();
+  if (v !== 'lesson' && window.Academy) Academy.close();
   $('mp').hidden = !(v === 'browser' || v === 'lobby');
   $('gate').hidden = v !== 'gate'; $('acctv').hidden = v !== 'account'; $('mpx').hidden = v !== 'mpx';
   if (v !== 'mpx' && window.MPUI) MPUI.close();
@@ -2371,7 +2372,7 @@ function openLesson(){
   if (G.inRun()) G.dispatch('abandon');
   exitHintMode(false); $('over').classList.remove('show');
   setView('lesson');
-  LessonUI.open({store, save, check: lessonCheck, key: s => { const c = canonOf(s); return c.ok ? c.key : null }, fieldOk: p => !fieldRe || fieldRe.test(p), fieldName: () => cfg.field, cite: lessonCite});
+  Academy.open({store, save, check: lessonCheck, key: s => { const c = canonOf(s); return c.ok ? c.key : null }, fieldOk: p => !fieldRe || fieldRe.test(p), fieldName: () => cfg.field, cite: lessonCite});
 }
 
 // ---------------------------------------------------------------- wide equations: scroll indicator

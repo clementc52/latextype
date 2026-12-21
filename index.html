@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;800&display=swap">
 <link rel="stylesheet" href="kx/katex.min.css">
-<link rel="stylesheet" href="vendor/driver/driver.css?v=20261221e">
+<link rel="stylesheet" href="vendor/driver/driver.css?v=20261221f">
 <style>
 :root{color-scheme:dark;--bg:#0a0a0b;--panel:#121214;--line:#232327;--dim:#80838a;--mid:#a6a9b0;--ink:#e2e3e6;--faint:#55585e;--hi:#ffffff;--err:#d65a4f;
  --t:255,255,255;--hover:#1c1c20;--scrim:rgba(5,5,6,.92);--on1:#26272b;--on2:#34363b;--on3:#3c3e43}
@@ -283,6 +283,24 @@ body.view-lesson main{justify-content:flex-start}
 .ls-done{font-size:20px;color:var(--hi);font-weight:600;margin:0 0 6px}.ls-next{font-size:15px;color:var(--mid);margin:0 0 18px}
 .ls-sum{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mid)}.ls-sum b{color:var(--hi);font-weight:600;display:inline-block;min-width:14em}
 .ls-keys{font-size:11px;color:var(--dim)}
+.lt-tracks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.lt-tracks button{min-height:32px;padding:3px 12px;font-size:13px}
+.lt-more{flex-basis:100%;border:1px solid var(--line);border-radius:6px;padding:8px 14px;font-size:13px}
+.lt-more ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}.lt-more b{color:var(--ink);font-weight:600}
+body:not(.view-lesson) #learn-tracks{display:none}
+.tikzl{display:flex;flex-direction:column;gap:12px}.tikzl[hidden],body:not(.view-lesson) .tikzl{display:none}.tikzl.homemode .ls-pills,.tikzl.homemode .ls-panel,.tikzl.homemode .ls-keys{display:none}
+body.tikz-on #lesson{display:none}
+.tz-paper{background:#fbfbf8;color:#111;border-radius:6px;padding:10px;display:flex;justify-content:center;align-items:center;min-height:90px;overflow:auto}
+.tz-paper svg{max-width:100%;height:auto}.tz-paper.small{min-height:60px;flex:1}.tz-paper.bad{opacity:.45}.tz-paper .k{color:#666}
+#tz-in{width:100%;font:inherit;font-size:15px;line-height:1.5;background:var(--bg);color:var(--hi);border:1px solid var(--line);border-radius:4px;padding:10px 12px;resize:vertical;outline:none;tab-size:2}
+#tz-in:focus{border-color:var(--dim)}
+.tz-pvrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px}.tz-pvrow>.k{min-width:6em}
+.tz-ex{display:flex;flex-direction:column;gap:8px;margin-top:8px}.tz-exsrc{font-size:13px;color:var(--mid);line-height:1.6;white-space:nowrap;overflow-x:auto}
+.tz-arg{color:var(--hi);border-bottom:1px solid var(--mid);padding:0 2px;border-radius:2px}.tz-arg.lit,.tz-ctl label.lit{background:rgba(var(--t),.18)}
+.tz-ctl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;font-size:12px}.tz-ctl label{display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:3px}
+.tz-ctl label span{min-width:4.5em;color:var(--mid)}.tz-ctl input[type=range]{flex:1;min-width:60px;accent-color:var(--hi)}.tz-ctl output{min-width:2.4em;color:var(--hi);text-align:right}
+.tz-ctl select{font:inherit;font-size:12px;background:var(--bg);color:var(--hi);border:1px solid var(--line);border-radius:3px;padding:3px 4px}
+.tz-ans{white-space:pre-wrap;font-size:13px;color:var(--hi);margin:4px 0}
+
 .ls-map{border:1px solid var(--dim);border-radius:8px;background:var(--panel);padding:14px 18px;font-size:13px;color:var(--mid)}
 .ls-map ol{margin:8px 0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:6px}
 .ls-map li button{min-height:34px;padding:4px 12px;font-size:13px}
@@ -537,7 +555,9 @@ body.view-account main{justify-content:flex-start}body.view-account #w-len,body.
    <div class="msg" id="mp-msg" aria-live="polite"></div>
   </div>
   <section id="mpx" class="mpx" hidden aria-label="multiplayer"></section>
+  <nav id="learn-tracks" class="lt-tracks" aria-label="learning tracks" hidden></nav>
   <section id="lesson" hidden aria-label="lesson"></section>
+  <section id="tikzl" class="tikzl" hidden aria-label="TikZ lesson"></section>
   <section id="gate" class="gate" hidden aria-labelledby="gate-title"></section>
   <section id="acctv" class="acctv" hidden aria-labelledby="av-title"></section>
   <div class="stage" id="stage">
@@ -628,40 +648,42 @@ body.view-account main{justify-content:flex-start}body.view-account #w-len,body.
  </div>
 </div>
 
-<script src="kx/katex.min.js?v=20261221e"></script>
-<script src="tex.js?v=20261221e"></script>
-<script src="canon.js?v=20261221e"></script>
-<script src="eqv/eqv.js?v=20261221e"></script>
-<script src="fsm.js?v=20261221e"></script>
-<script src="clock.js?v=20261221e"></script>
-<script src="ident.js?v=20261221e"></script>
-<script src="match.js?v=20261221e"></script>
-<script src="calib.js?v=20261221e"></script>
-<script src="glicko2.js?v=20261221e"></script>
-<script src="tcr.js?v=20261221e"></script>
-<script src="tcr3.js?v=20261221e"></script>
-<script src="mp.js?v=20261221e"></script>
-<script src="rated.js?v=20261221e"></script>
-<script src="align.js?v=20261221e"></script>
-<script src="struct.js?v=20261221e"></script>
-<script src="review.js?v=20261221e"></script>
-<script src="tutor.js?v=20261221e"></script>
-<script src="curriculum.js?v=20261221e"></script>
-<script src="lesson.js?v=20261221e"></script>
-<script src="lessonui.js?v=20261221e"></script>
-<script src="contest.js?v=20261221e"></script>
-<script src="plrate.js?v=20261221e"></script>
-<script src="editor.js?v=20261221e"></script>
-<script src="config.js?v=20261221e"></script>
-<script src="account.js?v=20261221e"></script>
-<script src="acctui.js?v=20261221e"></script>
-<script src="mpui.js?v=20261221e"></script>
-<script src="vendor/driver/driver.js.iife.js?v=20261221e"></script>
-<script src="tour.js?v=20261221e"></script>
+<script src="kx/katex.min.js?v=20261221f"></script>
+<script src="tex.js?v=20261221f"></script>
+<script src="canon.js?v=20261221f"></script>
+<script src="eqv/eqv.js?v=20261221f"></script>
+<script src="fsm.js?v=20261221f"></script>
+<script src="clock.js?v=20261221f"></script>
+<script src="ident.js?v=20261221f"></script>
+<script src="match.js?v=20261221f"></script>
+<script src="calib.js?v=20261221f"></script>
+<script src="glicko2.js?v=20261221f"></script>
+<script src="tcr.js?v=20261221f"></script>
+<script src="tcr3.js?v=20261221f"></script>
+<script src="mp.js?v=20261221f"></script>
+<script src="rated.js?v=20261221f"></script>
+<script src="align.js?v=20261221f"></script>
+<script src="struct.js?v=20261221f"></script>
+<script src="review.js?v=20261221f"></script>
+<script src="tutor.js?v=20261221f"></script>
+<script src="curriculum.js?v=20261221f"></script>
+<script src="lesson.js?v=20261221f"></script>
+<script src="lessonui.js?v=20261221f"></script>
+<script src="learn/tracks.js?v=20261221f"></script>
+<script src="learn/academy.js?v=20261221f"></script>
+<script src="contest.js?v=20261221f"></script>
+<script src="plrate.js?v=20261221f"></script>
+<script src="editor.js?v=20261221f"></script>
+<script src="config.js?v=20261221f"></script>
+<script src="account.js?v=20261221f"></script>
+<script src="acctui.js?v=20261221f"></script>
+<script src="mpui.js?v=20261221f"></script>
+<script src="vendor/driver/driver.js.iife.js?v=20261221f"></script>
+<script src="tour.js?v=20261221f"></script>
 <script>window.LTX_STANDALONE = 1</script>
-<script src="vendor/mqtt.min.js?v=20261221e"></script>
-<script src="relay.js?v=20261221e"></script>
-<script src="app.js?v=20261221e"></script>
+<script src="vendor/mqtt.min.js?v=20261221f"></script>
+<script src="relay.js?v=20261221f"></script>
+<script src="app.js?v=20261221f"></script>
 <div class="rv-pop" id="rv-pop" hidden role="tooltip"></div>
 </body>
 </html>
