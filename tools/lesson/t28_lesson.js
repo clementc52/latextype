@@ -179,7 +179,7 @@ const SHOTS = process.env.SHOTS || '';
   s = await solve(s);
   ok('…and finishing it ends the lesson with a summary', s.phase === 'end');
   const sum = await ev(() => document.getElementById('ls-task').innerText);
-  ok('the summary lists each construction, the whole and the unfamiliar expression, the next review, and the next lesson', /Fractions/.test(sum) && /Square roots/.test(sum) && /Skipped/.test(sum) && /Whole expression/.test(sum) && /Unfamiliar expression/.test(sum) && /review/.test(sum) && /next: Subscripts|next: /.test(sum), sum);
+  ok('(ported: owner 2026-12-20, summary is one line) the end says well done and names the next lesson', /^Well done!/m.test(sum) && /Proceed to the next lesson: \S/.test(sum) && !/Whole expression|Unfamiliar expression|come back for review/.test(sum), sum);
   await shot('07_summary');
   lg = await last();
   ok('the unfamiliar expression is recorded as transfer evidence', lg.stage === 'transfer' && lg.items.some(([, e]) => e === 'transfer'), JSON.stringify(lg));

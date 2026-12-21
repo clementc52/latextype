@@ -568,19 +568,12 @@
   // ---------------------------------------------------------------- end of a lesson
   function summary(){
     const R = U.R; $('ls-panel').classList.add('solo'); $('ls-teach').innerHTML = '';
-    const line = (name, txt) => `<li><b>${esc(name)}</b> <span>${esc(txt)}</span></li>`;
-    const wt = t => !t ? 'Not reached.' : t.skipped && !t.done ? 'Skipped: not counted.' : t.done && t.tries === 1 && !t.revealed && t.hints < 2 ? 'Right on the first try.' : t.done ? (t.revealed ? 'Answer shown: not counted.' : 'Right after ' + t.tries + ' tries' + (t.hints >= 2 ? ', with hints.' : '.')) : 'Not finished.';
-    let h = `<div class="lk-kind">${R.kind === 'review' ? 'review' : 'lesson'} complete</div><ul class="ls-sum">`;
-    for (const c of R.chunks) h += line(L().UNITS[c.unit].name, c.status === 'known' ? 'already known' : outcomeText(c));
-    h += line('Whole expression', wt(R.whole)) + line('Unfamiliar expression', wt(R.apply)) + '</ul>';
-    // what comes back when (the memory model's schedule for this lesson's skills)
-    const ids = new Set(R.chunks.flatMap(c => L().unitSkills(c.unit))), due = [];
-    for (const id of ids){ const r = U.M.sk[id]; if (r && r.fs) due.push(r.fs.due) }
-    if (due.length){ const d = Math.min(...due) - now(); h += `<p class="k">These constructions come back for review ${d < 864e5 ? 'later today' : 'in ' + Math.round(d / 864e5) + ' day' + (Math.round(d / 864e5) === 1 ? '' : 's')}.</p>` }
+    let h = '';
     const rec = L().recommend(U.M, now(), {field: fieldOfResearch}), nx = rec[0];
     U.next = nx; U.recs = rec.slice(1, 3);
     const label = x => x.kind === 'review' ? 'review' : x.kind === 'practice' ? 'free practice' : x.why === 'weak' ? 'practise ' + L().UNITS[x.units[0]].name.toLowerCase() : x.lesson.title;
-    h += `<div class="lk-act"><button data-act="nextlesson" class="on">next: ${esc(label(nx))}<kbd>↵</kbd></button><button data-act="again">this lesson again, new expression</button><button class="linkbtn" data-act="map">curriculum</button></div>`;
+    h += `<p class="ls-done">Well done!</p><p class="ls-next">Proceed to the next lesson: ${esc(label(nx))}</p>`;
+    h += `<div class="lk-act"><button data-act="nextlesson" class="on">next<kbd>↵</kbd></button><button data-act="again">this lesson again, new expression</button><button class="linkbtn" data-act="map">curriculum</button></div>`;
     h += `<p class="k">${U.recs.length ? 'also: ' + U.recs.map((x, i) => `<button class="linkbtn" data-rec="${i}">${esc(label(x))}</button>`).join(' · ') : ''}</p>`;
     $('ls-task').innerHTML = h;
     $('ls-task').querySelector('[data-act=nextlesson]').focus({preventScroll: true});
