@@ -15,7 +15,7 @@ const SB = 'https://emulated-project.supabase.co';
   const be = await makeBackend({items: 2});
   const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server']});
   const errs = [];
-  async function page(){
+  async function page(lag = 0){
     const ctx = await b.createBrowserContext(), p = await ctx.newPage();
     await p.setViewport({width: 1280, height: 1000}); p.on('pageerror', e => errs.push(e.message));
     await p.setRequestInterception(true);
@@ -23,7 +23,7 @@ const SB = 'https://emulated-project.supabase.co';
       if (!rq.url().startsWith(SB)) return rq.continue();
       const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'POST, OPTIONS'};
       if (rq.method() === 'OPTIONS') return rq.respond({status: 204, headers: cors, body: ''});
-      try { const [st, body] = await be.handle(rq.url(), rq.method(), rq.headers(), rq.postData()); rq.respond({status: st, headers: cors, contentType: 'application/json', body: body == null ? '' : JSON.stringify(body)}) }
+      try { const [st, body] = await be.handle(rq.url(), rq.method(), rq.headers(), rq.postData()); if (lag) await W(lag); rq.respond({status: st, headers: cors, contentType: 'application/json', body: body == null ? '' : JSON.stringify(body)}) }
       catch { rq.respond({status: 500, headers: cors, body: '{}'}) }
     });
     await p.evaluateOnNewDocument(sb => { window.LTX_CONFIG = {supabaseUrl: sb, supabaseAnonKey: 'publishable-test-key'} }, SB);
@@ -93,6 +93,46 @@ const SB = 'https://emulated-project.supabase.co';
   ok('rated: the run continues past the first sequence (extended on the server; no round cap)', after.st === 'ACTIVE' && after.solved >= 4 && n2.n > 3 && n2.state === 'active', JSON.stringify({...after, n: n2.n}));
   await ev(q, () => __ltx.skip()); await W(1200); await waitActive(q);
   ok('rated: a skip is a mistake on the server too', (await be.db.query('select miss from public.rated_attempts where id = $1', [att.id])).rows[0].miss === 1);
+
+  // ---------------------------------------------------------------- fast-1: no wait to start, no wait to confirm
+  {
+    const f = await page();
+    await ev(f, () => localStorage.setItem('ltx-tours', JSON.stringify({v: 1, s: Object.fromEntries(['basics', 'practice', 'compete', 'survival', 'ranked', 'learn'].map(k => [k + (k === 'survival' ? '@2' : '@1'), {st: 'done', at: 1}]))})));
+    await f.click('#g-mode button[data-v=survival]'); await W(400);
+    const t0 = Date.now(); await f.click('#b-start');
+    for (let k = 0; k < 100 && (await st(f)) !== 'ACTIVE'; k++) await W(20);
+    const dt = Date.now() - t0;
+    ok('fast-1: casual survival starts at once (no countdown, no wait for the whole bank)', (await st(f)) === 'ACTIVE' && dt < 700, dt + ' ms');
+    const t1 = await ev(f, () => __ltx.cur.t); await f.focus('#inp'); await f.keyboard.type(t1, {delay: 2});
+    const c0 = Date.now(); for (let k = 0; k < 50 && (await ev(f, () => __ltx.round.solved)) < 1; k++) await W(10);
+    ok('fast-1: casual: a right answer counts the moment it is typed', (await ev(f, () => __ltx.round.solved)) === 1 && Date.now() - c0 < 150, (Date.now() - c0) + ' ms');
+    await f.close();
+  }
+  {
+    const LAG = 800, z = await page(LAG);   // every answer from the (emulated) server arrives 0.8 s late
+    await signUp(z, 'fast@example.org', 'quickone');
+    await ev(z, () => localStorage.setItem('ltx-tours', JSON.stringify({v: 1, s: Object.fromEntries(['basics', 'practice', 'compete', 'survival', 'ranked', 'learn'].map(k => [k + (k === 'survival' ? '@2' : '@1'), {st: 'done', at: 1}]))})));
+    await z.click('#g-mode button[data-v=survival]'); await W(300); await z.click('#g-sfmt button[data-v=rated]'); await W(400);
+    await z.click('#b-start'); await W(300); const t0 = Date.now(); await z.click('#tcrpop-ok');
+    for (let k = 0; k < 300 && (await st(z)) !== 'ACTIVE'; k++) await W(20);
+    const dt = Date.now() - t0;
+    ok('fast-1: rated survival starts after one server round trip (first expression comes with the start)', (await st(z)) === 'ACTIVE' && dt < 2 * LAG + 600, dt + ' ms');
+    const za = (await be.db.query(`select a.id from public.rated_attempts a join public.profiles p on p.id = a.user_id where p.username = 'quickone' order by a.created_at desc limit 1`)).rows[0].id;
+    const srcZ = async () => (await be.db.query(`select seq -> (k - 1) ->> 'src' s from public.rated_attempts where id = $1`, [za])).rows[0].s;
+    const gaps = [], confirm = [];
+    for (let k = 0; k < 3; k++){
+      await z.focus('#inp'); const s0 = await srcZ(); await z.keyboard.type(s0, {delay: 2});
+      const c0 = Date.now(); for (let i = 0; i < 100 && (await ev(z, () => __ltx.round.solved)) < k + 1; i++) await W(10);
+      confirm.push(Date.now() - c0);
+      const g0 = Date.now(); for (let i = 0; i < 300 && ((await st(z)) !== 'ACTIVE' || (await ev(z, () => __ltx.cur.srvK)) !== k + 1); i++) await W(20);
+      gaps.push(Date.now() - g0);
+    }
+    ok('fast-1: rated: a right answer counts on the page at once, without waiting for the server (0.8 s away)', confirm.every(c => c < 200), JSON.stringify(confirm));
+    ok('fast-1: rated: the next expression follows after one round trip (it comes with the verdict)', gaps.every(g => g < LAG + 700), JSON.stringify(gaps));
+    const obs = (await be.db.query('select obs, miss from public.rated_attempts where id = $1', [za])).rows[0];
+    ok('fast-1: rated: the server counted all three as solved, no mistakes', obs.obs.length >= 3 && obs.obs.slice(0, 3).every(o => o.kind === 'solved') && obs.miss === 0, JSON.stringify(obs.obs.map(o => o.kind)));
+    await z.close();
+  }
 
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`t35_survival (local emulation): ${R.filter(Boolean).length}/${R.length} pass`);

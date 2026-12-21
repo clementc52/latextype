@@ -57,13 +57,20 @@
       try { return await rpc(name, args) }
       catch (e) { const c = e && (e.code || e.message); if (CLIENT[c]) throw new Fail(CLIENT[c], c); throw new Fail(503, 'unavailable') }
     };
+    // during a run, a verified session is remembered for a few seconds, so a burst of answers does not ask Auth every
+    // time; starting a run and every account operation always ask Auth
+    const seen = new Map(), SEEN_MS = 15000, FAST = new Set(['rated_answer', 'rated_next', 'rated_skip', 'rated_timeout']);
     async function auth(req){
       const h = req.headers && (req.headers.authorization || req.headers.Authorization) || '';
       const jwt = /^Bearer (.+)$/.exec(h)?.[1];
       if (!jwt) throw new Fail(401, 'signed_out');
+      const fast = FAST.has(req.body && req.body.op);
+      const c = fast && seen.get(jwt); if (c && now() - c.at < SEEN_MS) return c.u;
       let u; try { u = await getUser(jwt) } catch { throw new Fail(503, 'unavailable') }
       if (!u || !u.id) throw new Fail(401, 'signed_out');                       // expired, revoked or forged
       if (!u.email_confirmed_at) throw new Fail(403, 'not_verified');
+      if (seen.size > 500) seen.clear();
+      seen.set(jwt, {u, at: now()});
       return u;
     }
     async function limit(u, bucket){ const [w, n] = LIMITS[bucket]; if (!(await call('rl_hit', {p_user: u.id, p_bucket: bucket, p_window_s: w, p_max: n}))) throw new Fail(429, 'rate_limited') }
@@ -162,8 +169,8 @@
       const B = survBand(), exclude = uid ? await call('recent_sids', {p_user: uid, p_attempts: RATED.excludeAttempts}) || [] : [];
       const rows = (await call('rated_candidates', {p_targets: [B.target], p_band: B.band, p_per: Math.ceil(n * 2.5), p_exclude: [...exclude, ...avoid]}))
         .filter(r => r.t >= B.lo - .5 && r.t <= B.hi + .5).map(r => ({e: r.src, T: r.t, h: r.h, sid: r.sid, id: r.sid}));
-      return game.Rated.buildSequence(rows, seed(), {diffOf: diff, target: () => B.target, n, band: B.band})
-        .map((x, i) => ({sid: x.sid, src: x.e, t: x.T, h: x.h, lim: Math.round(game.MP.survivalDeadline(x.T, from + i + 1) * 1000)}));
+      return salted(game.Rated.buildSequence(rows, seed(), {diffOf: diff, target: () => B.target, n, band: B.band})
+        .map((x, i) => ({sid: x.sid, src: x.e, t: x.T, h: x.h, lim: Math.round(game.MP.survivalDeadline(x.T, from + i + 1) * 1000)})));
     }
     // no round cap: after an expression is settled (between expressions, never on a clock), a survival run near the end
     // of its sequence gets more expressions appended
@@ -177,9 +184,15 @@
     async function formSeq(C, uid){
       const target = k => Math.min(96, C.d0 + C.dStep * k);
       const items = await pool([...new Set(Array.from({length: C.n}, (_, k) => target(k)))], C.band, uid);
-      return game.Rated.buildSequence(items, seed(), {diffOf: diff, target, n: C.n, band: C.band}).map(x => ({sid: x.sid, src: x.e, t: x.T, h: x.h, lim: Math.round((C.read + C.allow * x.T) * 1000)}));
+      return salted(game.Rated.buildSequence(items, seed(), {diffOf: diff, target, n: C.n, band: C.band}).map(x => ({sid: x.sid, src: x.e, t: x.T, h: x.h, lim: Math.round((C.read + C.allow * x.T) * 1000)})));
     }
     const seqTime = seq => seq.reduce((s, x) => s + x.lim, 0);
+    // each expression carries its canonical hash with a salt (as in multiplayer): the page can confirm a right answer at
+    // once, before the server's verdict arrives; only the server's verdict counts
+    const hashOf = (salt, src) => { try { const c = game.TexCanon.canon(src, game.katex); return c.ok ? game.TexCanon.hashOf(salt + c.key) : null } catch { return null } };
+    const salted = seq => { const salt = seed().slice(4, 20); return seq.map(x => ({...x, salt, hc: hashOf(salt, x.src)})) };
+    // the next expression, revealed now and sent with the answer that settled the previous one (one round trip less)
+    async function nextOf(uid, attempt){ try { const it = await call('reveal', {p_user: uid, p_attempt: attempt}); const {src, sid, ...rest} = it; return {...rest, html: render(src)} } catch { return null } }
 
     // ---------------------------------------------------------------- integrity (telemetry plausibility; thresholds live in the database)
     let IP = null, ipAt = 0;
@@ -250,7 +263,7 @@
       async delete(req){ const u = await auth(req); await limit(u, 'account');
         const a = await call('my_account', {p_user: u.id});
         if (!a.username || req.body.confirm !== a.username) throw new Fail(400, 'confirm_username');
-        try { await deleteUser(u.id) } catch { throw new Fail(503, 'unavailable') }
+        try { await deleteUser(u.id); for (const [j, c] of seen) if (c.u.id === u.id) seen.delete(j) } catch { throw new Fail(503, 'unavailable') }
         return {deleted: true} },
       async learn_get(req){ const u = await auth(req); await limit(u, 'learn'); const x = await call('export_account', {p_user: u.id}); return {doc: x.learning || null, version: (await call('my_account', {p_user: u.id})).learning_version || 0} },
       async learn_put(req){ const u = await auth(req); await limit(u, 'learn'); return {version: await call('save_learning', {p_user: u.id, p_doc: req.body.doc, p_expect: +req.body.expect || 0})} },
@@ -265,7 +278,9 @@
         if (seq.length < (mode === 'surv' ? 20 : TIMED.n)) throw new Fail(503, 'unavailable');
         const id = await call('start_attempt2', {p_user: u.id, p_mode: mode, p_seq: seq, p_per_day: mode === 'surv' ? RATED.perDay : TIMED.perDay, p_stale_s: RATED.staleS, p_versions: versions(mode), p_match: null});
         const today = await call('attempts_count', {p_user: u.id});
-        return {attempt: id, mode, lives: mode === 'surv' ? SURV.lives : null, n: seq.length, left: (mode === 'surv' ? RATED.perDay : TIMED.perDay) - (today[mode] || 0)};
+        // reveal: the first expression comes with the start (its clock starts now), saving a round trip
+        return {attempt: id, mode, lives: mode === 'surv' ? SURV.lives : null, n: seq.length, left: (mode === 'surv' ? RATED.perDay : TIMED.perDay) - (today[mode] || 0),
+          ...(req.body.reveal === true ? {first: await nextOf(u.id, id)} : {})};
       },
       async rated_next(req){ const u = await auth(req); await limit(u, 'answer');
         const it = await call('reveal', {p_user: u.id, p_attempt: req.body.attempt});
@@ -280,10 +295,11 @@
         // the page sends its answer as it changes (no source is on the page to check against); an ambiguous result is
         // left out (void) only when the player submits it with Enter, never while typing
         const claim = verdict === 'ambiguous' && req.body.final === true ? 'void' : 'answer';
-        const s = await call('settle', {p_user: u.id, p_attempt: req.body.attempt, p_k: it.k, p_claim: claim, p_ok: verdict === 'accept', p_grace_ms: RATED.graceMs, p_lives: it.mode === 'surv' ? SURV.lives : 9999});
+        const s = await call('settle', {p_user: u.id, p_attempt: req.body.attempt, p_k: it.k, p_claim: claim, p_ok: verdict === 'accept', p_grace_ms: RATED.graceMs, p_lives: it.mode === 'surv' ? SURV.lives : 9999, p_recv: new Date(req.recv || now()).toISOString()});
         if (s.settled && verdict === 'accept') await integrity(u, req.body.attempt, it.k, src, s.ms, req.body.ks);
         await survExtend(u.id, req.body.attempt, it.mode, s).catch(() => null);
-        return {...s, verdict, ...(s.settled ? {item: await cite(it.sid)} : {}), ...(s.over ? {result: await rate(u.id, req.body.attempt, 'ended')} : {})};
+        return {...s, verdict, ...(s.settled ? {item: await cite(it.sid)} : {}), ...(s.over ? {result: await rate(u.id, req.body.attempt, 'ended')} : {}),
+          ...(s.settled && !s.over && req.body.next === true ? {next: await nextOf(u.id, req.body.attempt)} : {})};
       },
       async rated_skip(req){ return settleClaim(req, 'skip') },
       async rated_timeout(req){ return settleClaim(req, 'timeout') },
@@ -348,10 +364,12 @@
       const it = await call('reveal', {p_user: u.id, p_attempt: req.body.attempt});
       const s = await call('settle', {p_user: u.id, p_attempt: req.body.attempt, p_k: +req.body.k, p_claim: claim, p_ok: false, p_grace_ms: RATED.graceMs, p_lives: it.mode === 'surv' ? SURV.lives : 9999});
       await survExtend(u.id, req.body.attempt, it.mode, s).catch(() => null);
-      return {...s, ...(s.settled ? {item: await cite(it.sid)} : {}), ...(s.over ? {result: await rate(u.id, req.body.attempt, 'ended')} : {})};
+      return {...s, ...(s.settled ? {item: await cite(it.sid)} : {}), ...(s.over ? {result: await rate(u.id, req.body.attempt, 'ended')} : {}),
+        ...(s.settled && !s.over && req.body.next === true ? {next: await nextOf(u.id, req.body.attempt)} : {})};
     }
     // req = {headers, body}; returns {status, body}
     async function handle(req){
+      req.recv = now();                                   // receipt time, before signing in and checking
       const op = req.body && req.body.op;
       if (!Object.prototype.hasOwnProperty.call(ops, op)) return {status: 404, body: {error: 'unknown_op'}};
       try { return {status: 200, body: await ops[op](req)} }

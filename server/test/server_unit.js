@@ -145,7 +145,7 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   ok('surv-2: appended expressions continue the round count and never repeat one of the run', sq5.slice(6).every((x, i) => x.lim === Math.round(G.MP.survivalDeadline(x.t, 7 + i) * 1000)) && new Set(sq5.map(x => x.sid)).size === sq5.length);
   ok('surv-2: extension is service-only', /permission denied/.test((await asUser(A.id, 'authenticated', `select public.extend_attempt_seq('${A.id}', '${st5}', '[]')`)).err || ''));
   await req(A.tok, {op: 'rated_finish', attempt: st5, end: 'abandoned'});
-  await db.query(`insert into public.rated_attempts (user_id, state, seq, versions, mode, k, miss) values ($1, 'completed', '[]', '{"limits": "surv-std-1"}', 'surv', 60, 4)`, [A.id]);
+  await db.query(`insert into public.rated_attempts (user_id, state, seq, versions, mode, k, miss, created_at) values ($1, 'completed', '[]', '{"limits": "surv-std-1"}', 'surv', 60, 4, now() - interval '2 days')`, [A.id]);
   const rec = (await req(A.tok, {op: 'me'})).body.records;
   ok('surv-2: records under the earlier rules are kept apart (best_surv_v1), never mixed into the surv-2 best', rec.best_surv_v1 === 56 && rec.best_surv !== 56 && rec.surv_rules === 'surv-2', JSON.stringify({b: rec.best_surv, v1: rec.best_surv_v1}));
 
@@ -155,11 +155,11 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   await db.query(`update public.rated_attempts set last_seen = now() - interval '1 hour' where id = $1`, [st3]);
   const st4 = await req(A.tok, {op: 'rated_start'});
   const s3 = (await db.query('select state, rated, end_reason from public.rated_attempts where id = $1', [st3])).rows[0];
-  ok('a run abandoned by closing the page is finalized (abandoned, rated) before the next one starts', st4.status === 200 && s3.state === 'abandoned' && s3.rated, JSON.stringify(s3));
+  ok('a run abandoned by closing the page is finalized (abandoned, rated) before the next one starts', st4.status === 200 && s3.state === 'abandoned' && s3.rated, JSON.stringify(s3) + ' ' + JSON.stringify(st4));
   await req(A.tok, {op: 'rated_finish', attempt: st4.body.attempt, end: 'abandoned'});
   await req(A.tok, {op: 'rated_start'}).then(r => req(A.tok, {op: 'rated_finish', attempt: r.body.attempt, end: 'abandoned'}));
   for (let i = 0; i < H.RATED.perDay; i++){ const r = await req(A.tok, {op: 'rated_start'}); if (r.status !== 200) break; await req(A.tok, {op: 'rated_finish', attempt: r.body.attempt, end: 'abandoned'}) }
-  const nToday = (await db.query(`select count(*)::int n from public.rated_attempts where user_id = $1 and mode = 'surv'`, [A.id])).rows[0].n;
+  const nToday = (await db.query(`select count(*)::int n from public.rated_attempts where user_id = $1 and mode = 'surv' and created_at > now() - interval '1 day'`, [A.id])).rows[0].n;
   ok(`(ported: surv-2) daily allowance enforced on the server (429 daily_limit after ${H.RATED.perDay})`, nToday === H.RATED.perDay && (await req(A.tok, {op: 'rated_start'})).body.error === 'daily_limit', nToday);
   const seqs = (await db.query('select seq from public.rated_attempts where user_id = $1 order by created_at', [A.id])).rows.map(r => r.seq.map(x => x.sid));
   ok('no expression repeats across a player\'s rated attempts', new Set(seqs.flat()).size === seqs.flat().length, `${seqs.length} attempts`);
@@ -329,6 +329,31 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   ok('account deletion removes every row about the user', del.deleted && left.every(x => x === 0), left.join(','));
   ok('a deleted user\'s session no longer works', (await req(A.tok, {op: 'me'})).status === 401);
 
+  // ---------------------------------------------------------------- fast-1: no checking time on the clock, instant confirmation
+  {
+    const Z = await user('fast@example.com'); await req(Z.tok, {op: 'username', name: 'fastone'});
+    const st = (await req(Z.tok, {op: 'rated_start', reveal: true})).body;
+    const f = st.first || {};
+    ok('fast-1: rated_start with reveal returns the first expression (html, limit, salt, hash; no source)', f.k === 0 && !!f.html && f.limit_ms > 0 && typeof f.salt === 'string' && f.salt.length >= 8 && !!f.hc && !('src' in f) && !('sid' in f), JSON.stringify(Object.keys(f)));
+    const src0 = await srcOf(st.attempt), c0 = G.TexCanon.canon(src0, G.katex);
+    ok('fast-1: the hash is the salted canonical hash of the expression (the page can confirm a right answer at once)', c0.ok && G.TexCanon.hashOf(f.salt + c0.key) === f.hc);
+    // checking time does not count: the settle step is held back 1.5 s, the answer is timed at receipt
+    rpcImpl = async (n, a) => { if (n === 'settle') await new Promise(r => setTimeout(r, 1500)); return rpc(n, a) };
+    const t0 = Date.now();
+    const r0 = (await req(Z.tok, {op: 'rated_answer', attempt: st.attempt, k: 0, src: src0, final: true, next: true})).body;
+    const wall = Date.now() - t0; rpcImpl = rpc;
+    ok('fast-1: an answer is timed when it reached the server, not after checking (1.5 s settle delay not counted)', r0.kind === 'solved' && wall >= 1500 && r0.ms < wall - 1200, `ms ${r0.ms} wall ${wall}`);
+    ok('fast-1: the answer that settles an expression brings the next one (k 1, html, hash)', r0.next && r0.next.k === 1 && !!r0.next.html && !!r0.next.hc && !('src' in r0.next));
+    const sk = (await req(Z.tok, {op: 'rated_skip', attempt: st.attempt, k: 1, next: true})).body;
+    ok('fast-1: a skip also brings the next one', sk.settled && sk.next && sk.next.k === 2);
+    const nx = (await req(Z.tok, {op: 'rated_next', attempt: st.attempt})).body;
+    ok('fast-1: rated_next shows the already revealed expression again (same k, clock not restarted)', nx.k === 2 && nx.again === true && nx.hc === sk.next.hc);
+    // the session cache never lets a start or an account operation through for a deleted user
+    await req(Z.tok, {op: 'rated_finish', attempt: st.attempt, end: 'abandoned'});
+    await req(Z.tok, {op: 'rated_next', attempt: st.attempt}); await req(Z.tok, {op: 'delete', confirm: 'fastone'});
+    const after = await req(Z.tok, {op: 'rated_next', attempt: st.attempt});
+    ok('fast-1: after deleting the account, the cached session no longer works', after.status === 401, after.status + ' ' + JSON.stringify(after.body));
+  }
   console.log(`server_unit (local emulation: real Postgres, emulated Auth): ${pass}/${pass + fail} pass`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1) });
