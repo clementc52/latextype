@@ -274,13 +274,27 @@
         const mode = req.body.mode === 'timed' ? 'timed' : 'surv';
         const a = await call('my_account', {p_user: u.id}); if (!a.username) throw new Fail(409, 'username_needed');
         await reap(u.id);
+        // cid: the page's id for this press of start. If its request timed out after the attempt was made, the page asks
+        // again with the same cid and gets that attempt back (its clock keeps running) instead of "attempt running"
+        const cid = typeof req.body.cid === 'string' && /^[A-Za-z0-9-]{8,40}$/.test(req.body.cid) ? req.body.cid : null;
+        const resume = async () => {
+          if (!cid) return null;
+          const o = await call('open_attempt', {p_user: u.id, p_stale_s: RATED.staleS}).catch(() => null);
+          return o && o.cid === cid && o.mode === mode && !o.match ? o : null;
+        };
+        const reply = async (id, n, extra = {}) => {
+          const today = await call('attempts_count', {p_user: u.id});
+          // reveal: the first expression comes with the start (its clock starts now), saving a round trip
+          return {attempt: id, mode, lives: mode === 'surv' ? SURV.lives : null, n, left: (mode === 'surv' ? RATED.perDay : TIMED.perDay) - (today[mode] || 0), ...extra,
+            ...(req.body.reveal === true ? {first: await nextOf(u.id, id)} : {})};
+        };
+        const was = await resume(); if (was) return reply(was.id, mode === 'surv' ? null : TIMED.n, {resumed: true});
         const seq = mode === 'surv' ? await survSeq(u.id) : await formSeq(TIMED, u.id);
         if (seq.length < (mode === 'surv' ? 20 : TIMED.n)) throw new Fail(503, 'unavailable');
-        const id = await call('start_attempt2', {p_user: u.id, p_mode: mode, p_seq: seq, p_per_day: mode === 'surv' ? RATED.perDay : TIMED.perDay, p_stale_s: RATED.staleS, p_versions: versions(mode), p_match: null});
-        const today = await call('attempts_count', {p_user: u.id});
-        // reveal: the first expression comes with the start (its clock starts now), saving a round trip
-        return {attempt: id, mode, lives: mode === 'surv' ? SURV.lives : null, n: seq.length, left: (mode === 'surv' ? RATED.perDay : TIMED.perDay) - (today[mode] || 0),
-          ...(req.body.reveal === true ? {first: await nextOf(u.id, id)} : {})};
+        let id;
+        try { id = await call('start_attempt2', {p_user: u.id, p_mode: mode, p_seq: seq, p_per_day: mode === 'surv' ? RATED.perDay : TIMED.perDay, p_stale_s: RATED.staleS, p_versions: {...versions(mode), ...(cid ? {cid} : {})}, p_match: null}) }
+        catch (e) { const w = e && e.code === 'attempt_running' ? await resume() : null; if (w) return reply(w.id, mode === 'surv' ? null : TIMED.n, {resumed: true}); throw e }
+        return reply(id, seq.length);
       },
       async rated_next(req){ const u = await auth(req); await limit(u, 'answer');
         const it = await call('reveal', {p_user: u.id, p_attempt: req.body.attempt});

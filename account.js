@@ -47,7 +47,7 @@
   async function call(op, body = {}, opts = {}){
     if (S.backend !== 'up') return {status: 0, body: {error: 'unavailable'}};
     const tk = await token();
-    let r = await req('/functions/v1/game', {body: {op, ...body}, token: tk || undefined, keepalive: !!opts.keepalive});
+    let r = await req('/functions/v1/game', {body: {op, ...body}, token: tk || undefined, keepalive: !!opts.keepalive, ...(opts.timeout ? {timeout: opts.timeout} : {})});
     if (r.status === 401 && S.session && await refresh()) r = await req('/functions/v1/game', {body: {op, ...body}, token: S.session.access});
     if (r.status === 401){ keep(null); S.me = null; emit() }
     if (r.status === 0 || r.status >= 500){ S.err = 'unavailable' }

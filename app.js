@@ -1914,7 +1914,11 @@ function srvReset(id, mode, n){
   SRV.cites.clear();
 }
 async function srvStart(mode = 'surv'){
-  const r = await Account.call('rated_start', {mode, reveal: true});
+  // one id per press of start: if the answer is lost (slow network, timeout), asking again with it resumes the attempt
+  // the server already made instead of leaving it open and blocking the next start
+  const cid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  let r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
+  for (let i = 0; i < 2 && (r.status === 0 || r.status >= 500); i++) r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
   if (r.status !== 200){ showConfig(); sticky((SRV_ERR[r.body.error] || (() => 'the game server did not answer: rated play is closed for now, casual survival is open'))()); return }
   srvReset(r.body.attempt, mode, r.body.n);
   if (r.body.first) SRV.nx = r.body.first;               // the first expression came with the start: no extra round trip

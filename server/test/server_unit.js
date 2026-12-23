@@ -169,8 +169,16 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   // ---------------------------------------------------------------- tcr-3: ranked set
   const C = await user('carol@uni.example.edu'), D = await user('dave@example.org'), E = await user('erin@example.org');
   for (const [u, n] of [[C, 'carol'], [D, 'dave'], [E, 'erin']]) await req(u.tok, {op: 'username', name: n});
-  const ts = (await req(C.tok, {op: 'rated_start', mode: 'timed'})).body;
+  const ts = (await req(C.tok, {op: 'rated_start', mode: 'timed', cid: 'cid-press-0001', reveal: true})).body;
   ok('ranked set: 20 expressions, no lives, its own daily allowance', ts.mode === 'timed' && ts.n === 20 && ts.lives === null && ts.left === 4, JSON.stringify(ts));
+  // fast-start: a start whose answer was lost is asked again with the same id and resumes; a different press is refused
+  const tsR = (await req(C.tok, {op: 'rated_start', mode: 'timed', cid: 'cid-press-0001', reveal: true}));
+  ok('(fast-start) the same start asked again resumes the same attempt, same first expression, clock not reset, no extra attempt used', tsR.status === 200 && tsR.body.attempt === ts.attempt && tsR.body.resumed === true && tsR.body.left === 4 && tsR.body.first && tsR.body.first.k === ts.first.k && tsR.body.first.html === ts.first.html && tsR.body.first.again === true, JSON.stringify(tsR.body).slice(0, 300));
+  ok('(fast-start) another press while it runs is still refused (409 attempt_running)', (await req(C.tok, {op: 'rated_start', mode: 'timed', cid: 'cid-press-0002'})).body.error === 'attempt_running');
+  ok('(fast-start) a survival start with that id does not take over the ranked set', (await req(C.tok, {op: 'rated_start', mode: 'surv', cid: 'cid-press-0001'})).body.error === 'attempt_running');
+  const cand = (await db.query(`select * from public.rated_candidates(array[20, 60], 3, 30, array[]::text[])`)).rows;
+  ok('(fast-start) candidates: distinct, inside the bands, drawn at random', cand.length >= 30 && new Set(cand.map(r => r.sid)).size === cand.length && cand.every(r => Math.abs(r.d - 20) <= 3 || Math.abs(r.d - 60) <= 3)
+    && (await db.query(`select * from public.rated_candidates(array[20], 3, 30, array[]::text[])`)).rows.map(r => r.sid).join() !== (await db.query(`select * from public.rated_candidates(array[20], 3, 30, array[]::text[])`)).rows.map(r => r.sid).join(), cand.length);
   let tl = null, tsMiss = 0;
   for (let k = 0; k < 20; k++){
     const it = (await req(C.tok, {op: 'rated_next', attempt: ts.attempt})).body;
