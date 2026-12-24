@@ -206,6 +206,14 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   await req(D.tok, {op: 'rated_finish', attempt: dS, end: 'abandoned'});
   ok('a set left before its first expression is void: no rating change', (await db.query(`select kind from public.rating_events where source = $1`, ['timed:' + dS])).rows[0].kind === 'void');
 
+  // fast-start: a start whose answer never reached the page (nothing heard after it) must not cost rating
+  const dL = (await req(D.tok, {op: 'rated_start', mode: 'timed', reveal: true})).body.attempt;
+  await db.query(`update public.rated_attempts set last_seen = now() - interval '1 hour' where id = $1`, [dL]);
+  const tcr0 = (await req(D.tok, {op: 'me'})).body.rating.tcr;
+  const dL2 = (await req(D.tok, {op: 'rated_start', mode: 'timed'})).body;
+  ok('(fast-start) a start the page never answered to is void: no rating change, but it uses one of the day\'s attempts', (await db.query(`select kind from public.rating_events where source = $1`, ['timed:' + dL])).rows[0].kind === 'void' && (await req(D.tok, {op: 'me'})).body.rating.tcr === tcr0 && dL2.left === 1, JSON.stringify(dL2).slice(0, 160));
+  await req(D.tok, {op: 'rated_finish', attempt: dL2.attempt, end: 'abandoned'});
+
   // ---------------------------------------------------------------- tcr-3: ranked duels
   await db.query(`delete from public.ratings3 where user_id = any($1::uuid[])`, [[D.id, E.id]]);   // equal ratings for pairing
   const q1 = (await req(D.tok, {op: 'mm_join'})).body;

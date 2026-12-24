@@ -91,8 +91,11 @@
         else if (o.kind === 'solved' && o.ms > 0) out.push({...base, y: Math.log(o.ms / 1000), c: false});
         else if (o.lim > 0) out.push({...base, y: Math.log(o.lim / 1000), c: true});
       }
-      // an attempt left before its first expression was shown reveals nothing and counts nothing (void)
-      if (a.state === 'abandoned' && a.seq && a.k > 0) {
+      // an attempt left before its first expression was shown reveals nothing and counts nothing (void). The same holds
+      // when the page was never heard from after the start (no answer, no "leave"): most likely the start never reached
+      // it. It still uses one of the day's attempts, and at most its first expression was seen.
+      const silent = a.end === LOST && a.k <= 1 && !(a.obs || []).length && !a.match;
+      if (a.state === 'abandoned' && a.seq && a.k > 0 && !silent) {
         const done = (a.obs || []).length, miss = (a.obs || []).filter(o => o.kind !== 'solved' && o.kind !== 'void').length;
         const rest = a.mode === 'surv' ? (a.seq[done] ? Array(1 + Math.max(0, SURV.lives - miss)).fill(a.seq[done]) : []) : a.seq.slice(done);
         for (const s of rest) if (s && s.t > 0 && s.lim > 0) out.push({T: s.t, field: s.field || '', y: Math.log(s.lim / 1000), c: true, sid: s.sid, pad: true});
@@ -108,6 +111,7 @@
     }
     const stateOf = r => r && r.state && r.state.v === T3.VERSION ? r.state : T3.fresh();
 
+    const LOST = 'page closed or stopped responding';
     async function rate(uid, attempt, end, reason){
       const ea = await call('end_attempt2', {p_user: uid, p_attempt: attempt, p_end: end, p_reason: reason || null});
       if (ea.rated) return {already: true};
@@ -155,7 +159,7 @@
       }
       throw new Fail(503, 'unavailable');
     }
-    async function reap(uid){ for (const id of (await call('stale_attempts', {p_user: uid, p_stale_s: RATED.staleS})) || []) await rate(uid, id, 'abandoned', 'page closed or stopped responding') }
+    async function reap(uid){ for (const id of (await call('stale_attempts', {p_user: uid, p_stale_s: RATED.staleS})) || []) await rate(uid, id, 'abandoned', LOST) }
 
     // ---------------------------------------------------------------- sequences
     async function pool(targets, band, uid){

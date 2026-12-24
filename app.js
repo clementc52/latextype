@@ -1773,6 +1773,7 @@ function showConfig(){
   $('eq').innerHTML = `<div class="cfgmsg"><div>${esc(rated ? rt[0] : t)}</div><div class="k">${esc(sub)}</div></div>`;
   $('b-start').innerHTML = (cfg.mode === 'practice' ? 'start session' : 'start') + '<kbd>↵</kbd>'; $('b-start').disabled = rated && (Account.local() ? !ratedLeft() : /no attempts left/.test(rt[0]));
   $('tag').textContent = cfg.mode; $('num').textContent = ''; $('prog').style.width = '0'; $('cite').innerHTML = ''; $('msg').textContent = '';
+  if (SRV.starting) srvWait();
   $('b-start').focus({preventScroll: true});
 }
 function paintAll(){
@@ -1913,12 +1914,18 @@ function srvReset(id, mode, n){
     k: -1, res: null, diverged: 0, want: null, busy: false, sent: '', settled: -1, q: Promise.resolve(), prev: null, nx: null, fast: null});
   SRV.cites.clear();
 }
+// start was pressed and the server is choosing the expressions: say so at once
+function srvWait(){ $('eq').innerHTML = '<div class="cfgmsg" role="status"><div>preparing…</div></div>'; $('b-start').disabled = true }
 async function srvStart(mode = 'surv'){
   // one id per press of start: if the answer is lost (slow network, timeout), asking again with it resumes the attempt
   // the server already made instead of leaving it open and blocking the next start
   const cid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  let r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
-  for (let i = 0; i < 2 && (r.status === 0 || r.status >= 500); i++) r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
+  sticky(''); SRV.starting = true; srvWait();
+  let r;
+  try {
+    r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
+    for (let i = 0; i < 2 && (r.status === 0 || r.status >= 500); i++) r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
+  } finally { SRV.starting = false }
   if (r.status !== 200){ showConfig(); sticky((SRV_ERR[r.body.error] || (() => 'the game server did not answer: rated play is closed for now, casual survival is open'))()); return }
   srvReset(r.body.attempt, mode, r.body.n);
   if (r.body.first) SRV.nx = r.body.first;               // the first expression came with the start: no extra round trip

@@ -15,6 +15,7 @@ const SB = 'https://emulated-project.supabase.co';
   const be = await makeBackend({items: 2});
   const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--no-proxy-server']});
   const errs = [];
+  let startHook = null;      // delays or fails rated_start, to see what the page shows meanwhile
   async function page(){
     const ctx = await b.createBrowserContext(), p = await ctx.newPage();
     await p.setViewport({width: 1280, height: 1000}); p.on('pageerror', e => errs.push(e.message));
@@ -23,6 +24,7 @@ const SB = 'https://emulated-project.supabase.co';
       if (!rq.url().startsWith(SB)) return rq.continue();
       const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'POST, OPTIONS'};
       if (rq.method() === 'OPTIONS') return rq.respond({status: 204, headers: cors, body: ''});
+      if (startHook && /"op":"rated_start"/.test(rq.postData() || '')){ const x = await startHook(); if (x) return rq.respond({status: x, headers: cors, contentType: 'application/json', body: '{"error":"unavailable"}'}) }
       try { const [st, body] = await be.handle(rq.url(), rq.method(), rq.headers(), rq.postData()); rq.respond({status: st, headers: cors, contentType: 'application/json', body: body == null ? '' : JSON.stringify(body)}) }
       catch { rq.respond({status: 500, headers: cors, body: '{}'}) }
     });
@@ -38,6 +40,19 @@ const SB = 'https://emulated-project.supabase.co';
   }
   const ev = (p, f, a) => p.evaluate(f, a), shot = async (p, n) => { if (SHOTS) await p.screenshot({path: `${SHOTS}/${n}.png`}) };
   const latestSrc = async uid => (await be.db.query(`select a.seq -> (a.k - 1) ->> 'src' as s, a.k from public.rated_attempts a join public.profiles p on p.id = a.user_id where p.username = $1 order by a.created_at desc limit 1`, [uid])).rows[0];
+
+  // ---------------------------------------------------------------- a slow or failing start is visible
+  { const p = await page(); await signUp(p, 'slow@example.org', 'slow_start');
+    await p.click('#g-mode button[data-v=survival]'); await W(300); await p.click('#g-sfmt button[data-v=set]'); await W(400);
+    const look = () => ev(p, () => ({eq: document.getElementById('eq').innerText.trim(), dis: document.getElementById('b-start').disabled, st: __ltx.G.state, msg: document.getElementById('msg').textContent}));
+    startHook = async () => 503;
+    await p.click('#b-start'); await W(300); await p.click('#tcrpop-nr'); await p.click('#tcrpop-ok'); await W(1500);
+    const f = await look(); ok('(fast-start) a failed start says so and start can be pressed again', !f.dis && f.st === 'CONFIGURATION' && /did not answer/.test(f.msg), JSON.stringify(f));
+    startHook = async () => { await W(2500); return 0 };
+    await p.click('#b-start'); await W(250);
+    const g = await look(); ok('(fast-start) pressing start shows "preparing…" at once while the server chooses', /preparing/.test(g.eq) && g.dis && !g.msg, JSON.stringify(g));
+    await W(4000); const h = await look(); ok('(fast-start) …and the run begins when the answer comes', h.st === 'ACTIVE' && !/preparing/.test(h.eq), JSON.stringify(h));
+    startHook = null; await p.close() }
 
   const p1 = await page();
   await signUp(p1, 'one@example.org', 'player_one');
