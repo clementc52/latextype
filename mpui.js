@@ -76,7 +76,7 @@
     if (r.status !== 200){ U.resultFor = null; return }
     U.result = r.body; const v = await view(); if (v) U.v = v; paint();
     // another player's page may have finished the match a moment earlier and still be writing the rating changes
-    const m = U.v?.match, want = m?.ranked && (!r.body.mine?.dr || (m.disc !== 'arena' && !r.body.mine?.tcr));
+    const m = U.v?.match, want = m?.ranked && !r.body.held && (!r.body.mine?.dr || (m.disc !== 'arena' && !r.body.mine?.tcr));
     if (want && tries < 4 && U.resultFor === id) setTimeout(() => loadResult(id, tries + 1), 1200 * (tries + 1));
   }
   const amPlayer = () => !!U.v?.match?.players?.some(p => p.uid === U.v.me);
@@ -116,7 +116,7 @@
     if (U.inflight){ U.pending = {k, src, final}; return }
     if (!final && src === U.lastSent) return;
     U.inflight = true; U.lastSent = src; U.attempts += final ? 1 : 0;
-    const r = await call('mp_submit', {match: U.v.match.id, k, src, final, ks: {n: U.keys}});
+    const r = await call('mp_submit', {match: U.v.match.id, k, src, final, tape: root.Tape && U.v.match.ranked ? root.Tape.take(U.v.match.id + ':' + k) : null});
     U.inflight = false;
     if (r.status === 200){
       const b = r.body;
@@ -159,8 +159,9 @@
   }
   async function queueStep(){
     clearTimeout(U.qTimer); if (U.screen !== 'queue' || !U.q) return;
-    const r = await call('mm2_join', {disc: U.q.disc});
+    const r = await call('mm2_join', {disc: U.q.disc, fp: 1});
     if (r.status === 200 && r.body.room){ U.q = null; return enterRoom(r.body.room) }
+    if (FAIR[r.body?.error]){ U.q = null; U.screen = 'home'; U.err = FAIR[r.body.error]; return paint() }
     if (r.status === 200) U.q.s = r.body; else U.q.err = r.status === 429 ? 'Too many requests: waiting a moment.' : r.status === 0 || r.status >= 500 ? 'The game server cannot be reached. Ranked play is paused; casual play and practice still work.' : (r.body.error || 'error');
     paint(); U.qTimer = setTimeout(queueStep, 3000);
   }
@@ -186,6 +187,8 @@
     U.screen = 'home'; paint(); history.replaceState(null, '', location.pathname + location.search);
     await call('mp_leave', {room: id}); refreshStatus();
   }
+  const FAIR = {update_needed: 'The game was updated: reload the page to play ranked.', restricted: 'Rated play is closed for this account after a fair play review.', under_review: 'Rated play is paused while your runs are reviewed.',
+    second_account: 'You already have a rated account with this email address.', throwaway_email: 'Rated play needs a permanent email address.'};
   function errText(r){
     const e = r.body?.error || '';
     return {room_full: 'That room is full.', no_room: 'No open room has that code.', not_host: 'Only the host can do that.', room_busy: 'A match is running in that room. You can watch.',
@@ -384,6 +387,7 @@
     const mine = U.result?.mine || {};
     const tcr = mine.tcr ? `<p>TCR <b>${mine.tcr.before?.tcr ?? '—'}</b> → <b>${mine.tcr.after?.tcr}</b></p>` : '';
     const dr = mine.dr ? `<p>${DISC[res.disc].name} rating <b>${Math.round(mine.dr.before.mu)}</b> → <b>${Math.round(mine.dr.after.mu)}</b></p>` : '';
+    const held = U.result?.held ? '<p>This match is being reviewed. Your rating will be updated after the review.</p>' : '';
     let table;
     if (res.disc === 'speed') table = `<table class="mx-tbl"><thead><tr><th>#</th><th>player</th><th>score</th><th>solved</th></tr></thead><tbody>${res.order.map(r => `<tr class="${r.uid === U.v.me ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.name)}${r.left ? ' <span class="k">left</span>' : ''}</td><td>${r.score}</td><td>${r.solved}</td></tr>`).join('')}</tbody></table>`;
     else if (res.disc === 'endurance') table = `<table class="mx-tbl"><thead><tr><th>#</th><th>player</th><th>result</th><th>cleared</th><th>solving time</th></tr></thead><tbody>${res.order.map(r => `<tr class="${r.uid === U.v.me ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.name)}</td><td>${r.out == null ? 'last standing' : 'out in round ' + r.out + (r.why === 'left' ? ' (left)' : '')}</td><td>${r.solved}</td><td>${fmtS(r.cumMs)} s</td></tr>`).join('')}</tbody></table>`;
@@ -395,7 +399,7 @@
     const review = (m.review || []).map((x, i) => `<details class="mx-rev"><summary>${res.disc === 'arena' ? 'ABCDEFGHIJ'[i] : '#' + (i + 1)} · ${x.pts ?? x.credit ?? ''}${x.pts ? ' points' : x.credit ? ' credit' : ''}</summary><div class="mx-eq">${x.html || ''}</div><code>${esc(x.src)}</code>
       ${x.cite?.aid ? `<p class="k">${esc(x.cite.title)}${x.cite.au ? ' — ' + esc(x.cite.au) : ''} · <a href="https://arxiv.org/abs/${encodeURIComponent(x.cite.aid)}" target="_blank" rel="noopener">arXiv:${esc(x.cite.aid)}</a>${x.cite.lic ? ' · ' + esc(x.cite.lic) : ''}</p>` : ''}</details>`).join('');
     return `${head(`${ICON[res.disc]} ${DISC[res.disc].name} results`)}
-      <p class="mx-big">${me ? (me.place === 1 ? 'You won.' : `You finished ${me.place} of ${res.n}.`) : ''} Winner: ${win}.</p>${tcr}${dr}${extra}${table}
+      <p class="mx-big">${me ? (me.place === 1 ? 'You won.' : `You finished ${me.place} of ${res.n}.`) : ''} Winner: ${win}.</p>${held}${tcr}${dr}${extra}${table}
       <h3>expressions</h3>${review || '<p class="k">none</p>'}
       <div class="mx-row">${U.v.room.ranked ? `<button class="on" id="mx-again">Find another ${DISC[res.disc].name} match</button><button id="mx-leave">leave</button>` : `<button class="on" id="mx-lobby">Back to the lobby</button><button id="mx-leave">leave room</button>`}</div>`;
   }
@@ -452,6 +456,7 @@
     const sec = $('mpx');
     sec.addEventListener('click', onClick);
     sec.addEventListener('change', onChange);
+    if (root.Tape) root.Tape.follow(() => { const m = U.v?.match, it = m?.ranked ? curItem() : null; return it ? m.id + ':' + it.k : null });     // typing record of ranked answers
     sec.addEventListener('input', e => { if (e.target.id === 'mx-inp') onInput(e) });
     sec.addEventListener('keydown', onKey);
     sec.addEventListener('keydown', e => { if (e.target.id === 'mx-code' && e.key === 'Enter'){ e.preventDefault(); joinCode(e.target.value.trim(), false) } });

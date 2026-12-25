@@ -296,11 +296,7 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
   ok('an inactive player (60 days) is not on the global board', !(await req(D.tok, {op: 'leaderboard', scope: 'global'})).body.rows.some(r => r.username === 'carol'));
 
   // ---------------------------------------------------------------- tcr-3: integrity, recompute, migration
-  await db.query(`insert into public.integrity_params (key, value) values ('maxCps', '1'::jsonb), ('minKeys', '3'::jsonb)`);   // test values only; real values live only in the deployed database
-  const ia = (await req(E.tok, {op: 'rated_start', mode: 'timed'})).body.attempt; await req(E.tok, {op: 'rated_next', attempt: ia});
-  await req(E.tok, {op: 'rated_answer', attempt: ia, k: 0, src: await srcOf(ia), ks: {n: 50, span: 1000, first: 300, cv: .5, paste: true}});
-  const fl = (await db.query(`select kind from public.integrity_flags where user_id = $1`, [E.id])).rows.map(r => r.kind);
-  ok('implausible typing telemetry is flagged for review (not auto-punished)', fl.includes('speed') && fl.includes('paste'), fl.join(','));
+  // (ported: the telemetry flags became typing records and reviewed cases, tested in fair_unit.js)
   const handlersSrc = fs.readFileSync(path.join(ROOT, 'server/supabase/functions/_shared/handlers.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'server/supabase/migrations/20261218100000_tcr3.sql'), 'utf8');
   ok('no integrity threshold values are in the repository (only their names)', !/maxCps['"]?\s*[:,=]\s*\d|insert into public\.integrity_params/.test(handlersSrc));
   ok('operator recompute needs the admin key', (await req(D.tok, {op: 'admin_recompute', user: D.id})).status === 403);

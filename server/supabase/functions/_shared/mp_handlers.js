@@ -92,21 +92,35 @@
       const f = await call('mp_final_get', {p_match: id});
       if (f.status !== 'finalizing') return f.status;
       const st = standings(f), n = st.order.length;
+      // fair play: a player whose answers were not typed by a person, as far as the record shows, is held for review. The
+      // others are rated as if that player had not been there; the held player only if the result is not a gain
+      const verdict = {};
+      if (f.ranked && ctx.judge) await Promise.all(f.players.map(async p => { const solved = (f.accepted || []).filter(a => a.uid === p.uid).length; if (solved) verdict[p.uid] = await ctx.judge(p.uid, f.id, solved).catch(() => null) }));
+      const heldOut = uid => verdict[uid] && verdict[uid].level === 'hold';
       const places = st.order.map(r => ({uid: r.uid, place: r.place}));
       let ratings = [];
       if (f.ranked && n >= 2) {
         const by = Object.fromEntries(f.players.map(p => [p.uid, p]));
-        const ps = st.order.map(r => { const d = by[r.uid].dr; return d ? {mu: +d.mu, sigma: +d.sigma} : {mu: MP.RATING.mu0, sigma: MP.RATING.sigma0} });
-        const up = MP.discUpdate(ps, st.order.map(r => r.place));
-        ratings = st.order.map((r, i) => ({uid: r.uid, place: r.place, n, before: {mu: Math.round(ps[i].mu), sigma: Math.round(ps[i].sigma)}, after: {mu: Math.round(up[i].mu * 10) / 10, sigma: Math.round(up[i].sigma * 10) / 10}}));
+        const prior = uid => { const d = by[uid].dr; return d ? {mu: +d.mu, sigma: +d.sigma} : {mu: MP.RATING.mu0, sigma: MP.RATING.sigma0} };
+        const rated = order => { const ps = order.map(r => prior(r.uid)), up = MP.discUpdate(ps, order.map(r => r.place)); return Object.fromEntries(order.map((r, i) => [r.uid, up[i]])) };
+        const all = rated(st.order), clean = st.order.filter(r => !heldOut(r.uid));
+        const fairOnly = clean.length === n ? all : clean.length >= 2 ? rated(clean) : {};
+        ratings = st.order.map(r => {
+          const b = prior(r.uid); let a = heldOut(r.uid) ? all[r.uid] : fairOnly[r.uid]; if (!a) return null;
+          if (heldOut(r.uid) && a.mu >= b.mu) { verdict[r.uid].dmu = Math.round((a.mu - b.mu) * 10) / 10; return null }
+          return {uid: r.uid, place: r.place, n, before: {mu: Math.round(b.mu), sigma: Math.round(b.sigma)}, after: {mu: Math.round(a.mu * 10) / 10, sigma: Math.round(a.sigma * 10) / 10}} }).filter(Boolean);
       }
       const result = {disc: f.disc, ranked: f.ranked, rules: f.rules, n, order: st.order, claims: st.claims || null,
         endedAt: f.end, items: (f.items || []).length, ratings: ratings.map(r => ({uid: r.uid, before: r.before, after: r.after}))};
       const put = await call('mp_final_put', {p_match: id, p_result: result, p_places: places, p_ratings: ratings});
       // official TCR: Speed and Endurance expressions are server-timed, so they feed the one tcr-3 likelihood (mode
       // 'match'); Arena does not (free navigation makes time per problem unobservable): it has its own rating only
-      if (put.applied && f.ranked && f.disc !== 'arena')
-        for (const p of f.players) { const obs = obsOf(f, p); if (obs.length) await applyObs(p.uid, 'mp:' + id, obs, {disc: f.disc, match: id, place: places.find(x => x.uid === p.uid)?.place, of: n}).catch(() => null) }
+      if (put.applied && f.ranked)
+        for (const p of f.players) {
+          const obs = f.disc === 'arena' ? [] : obsOf(f, p), v = verdict[p.uid], held = heldOut(p.uid), detail = {disc: f.disc, match: id, place: places.find(x => x.uid === p.uid)?.place, of: n};
+          const r = obs.length ? await applyObs(p.uid, 'mp:' + id, obs, detail, {ifLower: held}).catch(() => null) : null;
+          if (v && v.level !== 'clear' && ctx.openCase) await ctx.openCase(p.uid, id, f.disc, v, held && (r?.held || v.dmu > 0) ? {source: 'mp:' + id, obs: r?.held ? obs : [], detail, disc: f.disc, dmu: v.dmu || 0} : null);
+        }
       return 'results';
     }
     async function sweep(uid){ for (const id of (await call('mp_my_finalizing', {p_user: uid})) || []) { await call('mp_tick', {p_room: (await call('mp_final_get', {p_match: id})).room}).catch(() => null); await finalize(id).catch(() => null) } }
@@ -146,7 +160,7 @@
         const d = E.decide(src, E.prepare({src: b.src, xc: true, q: ''}));
         const verdict = d.state === 'accept' ? 'accept' : d.state === 'ambiguous' && req.body.final === true ? 'ambiguous' : 'reject';
         const s = await call('mp_sub_end', {p_user: u.id, p_sub: b.sub, p_verdict: verdict, p_max_voids: MAX_VOIDS});
-        if (s.state === 'accept' && b.ranked && ctx.integrity) await ctx.integrity(u, req.body.match, +req.body.k, src, s.ms, req.body.ks);
+        if (s.state === 'accept' && b.ranked && ctx.integrity) ctx.integrity(u, req.body.match, +req.body.k, src, s.ms, req.body.tape);
         return {...s, verdict};
       },
       async mp_skip(req){ const u = await auth(req); await limit(u, 'answer'); return call('mp_skip', {p_user: u.id, p_match: req.body.match, p_k: +req.body.k}) },
@@ -157,12 +171,13 @@
         const f = await call('mp_final_get', {p_match: req.body.match}); if (!f || !(f.players || []).some(p => p.uid === u.id)) throw new Fail(404, 'no_match');
         if (f.status === 'active') await call('mp_tick', {p_room: f.room});
         const status = await finalize(req.body.match);
-        return {status, mine: await call('mp_my_result', {p_user: u.id, p_match: req.body.match})} },
+        const c = f.ranked && status === 'results' ? await call('fp_ref', {p_user: u.id, p_ref: req.body.match}).catch(() => null) : null;
+        return {status, mine: await call('mp_my_result', {p_user: u.id, p_match: req.body.match}), ...(c && c.held && c.state !== 'cleared' ? {held: true} : {})} },
       async mp_history(req){ const u = await auth(req); await limit(u, 'read'); await sweep(u.id); return {matches: await call('mp_history', {p_user: u.id, p_limit: 30}), ratings: await call('mp_ratings_get', {p_user: u.id})} },
 
       // ranked matchmaking by discipline: transparent status, real players only, never a casual substitute
       async mm2_join(req){
-        const u = await auth(req); await limit(u, 'mm'); await named(u);
+        const u = await auth(req); await limit(u, 'mm'); await named(u); if (ctx.fair) await ctx.fair(req, u);
         const disc = DISC.has(req.body.disc) ? req.body.disc : null; if (!disc) throw new Fail(400, 'bad_claim');
         await sweep(u.id);
         const dr = (await call('mp_ratings_get', {p_user: u.id}) || {})[disc], t = await call('rating3_get', {p_user: u.id});

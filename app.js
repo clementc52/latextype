@@ -521,11 +521,11 @@ async function present(){
   if (!x){ $('msg').textContent = 'no more equations at this setting'; return complete() }
   G.dispatch('present');
   const t = x.srv ? '' : norm(x.e);
-  cur = {raw: x.e, t, p: x.p, srv: !!x.srv, srvK: x.srv ? x.k2 : null, iki: [], T: x.T, D: diff(x.T), k: x.k, id: x.id, sid: x.sid || null, lic: x.lic || null, toks: cmdTokens(t), errTok: new Set(), ck: canonOf(t), attempt: G.attempt.id};
+  cur = {raw: x.e, t, p: x.p, srv: !!x.srv, srvK: x.srv ? x.k2 : null, T: x.T, D: diff(x.T), k: x.k, id: x.id, sid: x.sid || null, lic: x.lic || null, toks: cmdTokens(t), errTok: new Set(), ck: canonOf(t), attempt: G.attempt.id};
   cur.ex = x.ex || null; cur.xq = x.q; if (x.srv){ cur.hc = x.hc || null; cur.salt = x.salt || '' } cur.EQ = !x.srv && eqEngine() ? EQ.prepare({src: t, xc: !!(man.eqv && x.h && x.q === false), q: x.q !== false}) : null; eqLast = null;
   if (eqW && cur.EQ) eqW.postMessage({type: 'prep', target: t});   // the worker draws the target now, so a later slow check only draws the answer
   if (cur.ck.ok && x.h && man.canon === TexCanon.CANON.version && cur.ck.hash !== x.h) console.warn('canonical hash differs from the precomputed one', x.id);
-  pos = 0; errAt = -1; started = 0; keys = 0; errs = 0; pasted = false; lastLen = 0; typed = 0; KS.reset(); prevVal = ''; ES = Editor.session(); $('inp').rows = 1;
+  pos = 0; errAt = -1; started = 0; keys = 0; errs = 0; pasted = false; lastLen = 0; typed = 0; KS.reset(); if (window.Tape) cur.srv ? Tape.start(cur.srvK) : Tape.stop(); prevVal = ''; ES = Editor.session(); $('inp').rows = 1;
   targetHTML = x.srv ? x.html : kh(t) || kh(x.e);
   kx(t, $('gT')); tSig = sig($('gT'));
   $('stage').classList.remove('skipped', 'late', 'cd', 'crit', 'shk');
@@ -671,7 +671,6 @@ function onInput(e){
   if (op && op.kind === 'type' && op.ins){ markStart(at); KS.first(at) }
   if (op && op.kind === 'paste') pasted = true;
   if (op && op.del){ clearTimeout(onInput.w); const es = ES, t = cur.t; onInput.w = setTimeout(() => { if (ES === es) Editor.warm(es, t, TexAlign) }, 120) }
-  if (cur.srv && op && op.kind === 'type' && cur.lastKey) cur.iki.push(at - cur.lastKey); if (op && op.kind === 'type') cur.lastKey = at;
   prevVal = v; lastLen = v.length; keys++; hesitation(v);
   el.rows = Math.min(8, Math.max(1, (v.match(/\n/g) || []).length + 1));
   if (!v.trim()){ $('pv').textContent = ''; return }
@@ -1906,9 +1905,11 @@ if (window.Tours) Tours.init({
 const SRV = {a: null, mode: 'surv', n: 0, label: '', q: Promise.resolve(), k: -1, res: null, diverged: 0, want: null, busy: false, sent: '', settled: -1,
   cites: new Map(), prev: null, match: null, poll: 0, view: null, prevFmt: null};
 const srvQ = fn => (SRV.q = SRV.q.then(fn, fn));
+const FAIR_ERR = {update_needed: () => 'the game was updated: reload the page to play rated', restricted: () => 'rated play is closed for this account after a fair play review', under_review: () => 'rated play is paused while your runs are reviewed',
+  second_account: () => 'you already have a rated account with this email address', throwaway_email: () => 'rated play needs a permanent email address'};
 const SRV_ERR = {daily_limit: () => `no attempts of this kind left today · the next one is available at ${resetTime()}`, attempt_running: () => 'a rated attempt is still open (another tab, or a page closed during a run); it ends by itself within 2 minutes',
   username_needed: () => 'choose a username first (account, top right)', not_verified: () => 'verify your email address first', rate_limited: () => 'too many requests; wait a moment',
-  match_full: () => 'that match is full', no_match: () => 'that match no longer exists', attempt_over: () => 'you already played this match'};
+  ...FAIR_ERR, match_full: () => 'that match is full', no_match: () => 'that match no longer exists', attempt_over: () => 'you already played this match'};
 function srvReset(id, mode, n){
   Object.assign(SRV, {a: id, mode, n: n || 0, label: mode === 'timed' ? 'ranked set' : mode === 'match' ? (SRV.view?.kind === 'tournament' ? 'tournament' : 'ranked duel') : 'rated survival',
     k: -1, res: null, diverged: 0, want: null, busy: false, sent: '', settled: -1, q: Promise.resolve(), prev: null, nx: null, fast: null});
@@ -1923,8 +1924,8 @@ async function srvStart(mode = 'surv'){
   sticky(''); SRV.starting = true; srvWait();
   let r;
   try {
-    r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
-    for (let i = 0; i < 2 && (r.status === 0 || r.status >= 500); i++) r = await Account.call('rated_start', {mode, reveal: true, cid}, {timeout: 20000});
+    r = await Account.call('rated_start', {mode, reveal: true, cid, fp: 1}, {timeout: 20000});
+    for (let i = 0; i < 2 && (r.status === 0 || r.status >= 500); i++) r = await Account.call('rated_start', {mode, reveal: true, cid, fp: 1}, {timeout: 20000});
   } finally { SRV.starting = false }
   if (r.status !== 200){ showConfig(); sticky((SRV_ERR[r.body.error] || (() => 'the game server did not answer: rated play is closed for now, casual survival is open'))()); return }
   srvReset(r.body.attempt, mode, r.body.n);
@@ -1947,19 +1948,16 @@ async function srvNext(){
 }
 // the expression's salted canonical hash: a matching answer is confirmed on the page at once (the server's verdict follows)
 const srvHash = v => { const c = canonOf(v); return c.ok && cur?.salt ? TexCanon.hashOf(cur.salt + c.key) : null };
-function srvKs(){
-  const iki = cur?.iki || [], m = iki.length ? iki.reduce((a, b) => a + b, 0) / iki.length : 0;
-  const sd = iki.length > 1 ? Math.sqrt(iki.reduce((a, b) => a + (b - m) ** 2, 0) / (iki.length - 1)) : 0;
-  return {n: keys, span: KS.firstAt ? Math.round(lastInputAt - KS.firstAt) : 0, first: KS.firstAt && presentAt ? Math.round(KS.firstAt - presentAt) : 0, cv: m ? +(sd / m).toFixed(3) : 0, paste: !!pasted};
-}
+// how the answer was typed (tape.js): the server checks it when the answer counts
+const srvTape = () => window.Tape ? Tape.take(cur?.srvK) : null;
 // the answer box changed (or Enter: final): send the newest value; one request at a time
 function srvSend(v, at, final){
   if (!cur?.srv || !SRV.a || G.state !== 'ACTIVE') return;
   if (!v.trim()) return;
   if (cur.hc && !cur.srvOk && cur.srvK > SRV.settled && srvHash(v) === cur.hc){
     // right answer: counted now, on the page's clock; the server times it by when the answer reached it, not by how long checking took
-    const k = cur.srvK, id = SRV.a, ks = srvKs(); SRV.want = null;
-    SRV.fast = Account.call('rated_answer', {attempt: id, k, src: v, final: true, ks, next: true}).then(r => {
+    const k = cur.srvK, id = SRV.a, tape = srvTape(); SRV.want = null;
+    SRV.fast = Account.call('rated_answer', {attempt: id, k, src: v, final: true, tape, next: true}).then(r => {
       if (r.status !== 200) return;
       srvTake(k, r.body);
       if (r.body.settled && r.body.kind !== 'solved') note(r.body.kind === 'void' ? 'the server left this expression out' : `the server counted this one as ${r.body.kind === 'timeout' ? 'out of time' : r.body.kind}`);
@@ -1976,7 +1974,7 @@ async function srvPump(){
       const w = SRV.want; SRV.want = null;
       if (w.k === SRV.settled || (w.v === SRV.sent && !w.final)) continue;
       SRV.sent = w.v;
-      const r = await Account.call('rated_answer', {attempt: SRV.a, k: w.k, src: w.v, final: !!w.final, ks: srvKs(), next: true});
+      const r = await Account.call('rated_answer', {attempt: SRV.a, k: w.k, src: w.v, final: !!w.final, tape: srvTape(), next: true});
       if (r.status !== 200) continue;                         // 409: settled another way (skip, timeout) or the run ended
       srvTake(w.k, r.body);
       if (r.body.settled){
@@ -2019,7 +2017,7 @@ function srvObs(o){
     if (o.kind === 'timeout' && src.trim()){                 // the last answer, judged by the server's clock (with its grace period)
       while (SRV.busy) await new Promise(f => setTimeout(f, 50));
       if (k <= SRV.settled) return;
-      r = await Account.call('rated_answer', {attempt: id, k, src, final: true, ks: srvKs(), next: true});
+      r = await Account.call('rated_answer', {attempt: id, k, src, final: true, tape: srvTape(), next: true});
       if (r.status === 200 && r.body.settled){ srvTake(k, r.body); if (r.body.kind === 'solved') note('the server received your answer in time: counted as solved'); return }
     }
     r = await Account.call(o.kind === 'timeout' ? 'rated_timeout' : 'rated_skip', {attempt: id, k, next: true});
@@ -2033,7 +2031,7 @@ function srvObs(o){
 function srvFinish(end){
   const id = SRV.a; SRV.a = null; if (!id) return Promise.resolve(null);
   return srvQ(async () => {
-    if (SRV.res && (SRV.res.applied !== undefined || SRV.res.already)) return;
+    if (SRV.res && (SRV.res.applied !== undefined || SRV.res.already || SRV.res.held)) return;
     const r = await Account.call('rated_finish', {attempt: id, end: end === 'abandoned' ? 'abandoned' : 'ended'}, {keepalive: end === 'abandoned'});
     SRV.res = r.status === 200 ? r.body.result : {error: r.body.error || 'unavailable'};
   }).then(() => { Account.init().catch(() => {}); return SRV.res });
@@ -2042,6 +2040,7 @@ const RANK_NAME = id => (window.TCR3?.RANKS.find(r => r.id === id) || {}).name |
 // the line under the results: what changed and why, in words (no formulas)
 function srvExplain(res){
   if (!res || res.error) return 'the game server did not confirm this run yet; it is finalized on the server and appears in your rating history';
+  if (res.held) return 'this run is being reviewed · your TCR will be updated after the review';
   if (res.already) return 'this run was already counted by the game server';
   const a = res.after, b = res.before || {}, x = res.explain || {};
   if (!a) return 'no rating change';
@@ -2066,7 +2065,7 @@ addEventListener('pagehide', () => { if (SRV.a) Account.call('rated_finish', {at
 // ---- ranked duels and tournaments: the server pairs players, fixes one sequence for the match and starts it at one time
 async function srvPlayMatch(matchId){
   if (G.inRun()){ if (runCfg?.rated) return note('finish the current rated run first'); abandonRun() }   // casual play gives way to a ranked match
-  const r = await Account.call('match_join', {match: matchId});
+  const r = await Account.call('match_join', {match: matchId, fp: 1});
   if (r.status !== 200){ sticky((SRV_ERR[r.body.error] || (() => 'the game server did not answer: ranked matches are closed for now'))()); return false }
   const v = r.body.view; SRV.match = matchId; SRV.view = v;
   if (cfg.sfmt !== 'match') SRV.prevFmt = cfg.sfmt;
@@ -2125,13 +2124,13 @@ async function srvRematch(){
 const MM = {on: false, t: 0};
 async function srvQueue(friend){
   if (MM.on) return {queued: true};
-  const r = await Account.call('mm_join', friend ? {friend} : {});
+  const r = await Account.call('mm_join', friend ? {friend, fp: 1} : {fp: 1});
   if (r.status !== 200) return {error: (SRV_ERR[r.body.error] || (() => r.body.error === 'no_user' ? 'that player is not on your friends list' : 'matchmaking is not available right now'))()};
   if (r.body.match){ srvPlayMatch(r.body.match); return {match: r.body.match} }
   MM.on = true; const t0 = Date.now();
   MM.t = setInterval(async () => {
     if (!MM.on) return clearInterval(MM.t);
-    const q = await Account.call('mm_join', friend ? {friend} : {});
+    const q = await Account.call('mm_join', friend ? {friend, fp: 1} : {fp: 1});
     if (q.status === 200 && q.body.match){ srvQueueStop(true); AcctUI.matchFound && AcctUI.matchFound(); srvPlayMatch(q.body.match) }
     else if (Date.now() - t0 > 10 * 60e3) srvQueueStop();
   }, 3000);

@@ -63,6 +63,7 @@
     $('acctv').addEventListener('keydown', e => { if (root.Tours && root.Tours.active()) return; if (e.key === 'Escape' && !e.target.closest('select')){ e.preventDefault(); close() } });
     $('gate').addEventListener('click', onGate);
     A().onChange(() => { control(); if (!$('acctv').hidden) paint(); if (!$('gate').hidden) gatePaint(); afterSignIn() });
+    if (root.FairUI) root.FairUI.init(paint);
     control();
   }
   function control(){
@@ -108,6 +109,7 @@
     if (U.pt === 'board') return ['leaderboards', boardHTML(me)];
     if (!me) return [U.tab === 'create' ? 'create your free account' : 'log in', joinHTML()];
     if (U.pt === 'friends') return ['friends', friendsHTML()];
+    if (U.pt === 'review' && root.FairUI && me.fair && me.fair.staff) return ['fair play review', root.FairUI.html()];
     if (U.pt === 'settings') return ['settings', settingsHTML(me)];
     return [esc(me.username), profileHTML(me)];
   }
@@ -186,6 +188,7 @@
     h += `<h3>personal bests</h3>${B.length ? `<div class="pf-bests">${B.map(([v, t, s]) => `<div><b>${esc(v)}</b><span>${t}</span><span class="k">${s}</span></div>`).join('')}</div>` : '<p class="k">None yet.</p>'}`;
     const D = me.mp || {};
     h += `<h3>multiplayer ratings</h3><div class="pf-bests pf-disc">${['speed', 'endurance', 'arena'].map(k => `<div>${dIcon(k)}<b>${D[k] ? rnum(D[k].mu, discProv(D[k])) : '–'}</b><span>${DN[k]}</span></div>`).join('')}</div>`;
+    if (root.FairUI) h += root.FairUI.block(me);
     return h + advancedHTML(me);
   }
   // everything statistical, folded away (all of acct-ui-1's detail is kept here)
@@ -262,6 +265,7 @@
       ${['speed', 'endurance', 'arena'].map(k => card('p-mp-' + k, dIcon(k), `Ranked ${DN[k]}`, {speed: 'Same sequence for everyone. Harder expressions score more.', endurance: 'One expression a round; the clock shrinks. Last one standing wins.', arena: 'Ten problems at once. The first three to solve each one score.'}[k], k === 'arena' ? `${DN[k]} rating` : `${DN[k]} rating · also TCR`, 'find match', c.mp_ranked !== false)).join('')}
       </div>`;
     if (me && U.mm && U.mm.length) h += `<details class="how"><summary>recent matches</summary><table class="lm-tab"><tbody>${U.mm.slice(0, 10).map(m => `<tr><td>${m.kind === 'duel' ? 'duel' : esc(m.title || 'tournament')}</td><td>${esc(when(m.start_at))}</td><td>${m.place ? 'placed ' + m.place + ' of ' + m.players : m.state === 'scheduled' ? 'not finished' : ''}</td></tr>`).join('')}</tbody></table></details>`;
+    h += `<p class="k" id="rk-fair">Ranked answers are typed by hand. How you type them (timing, not other keys) is recorded to keep play fair, and deleted within 14 days unless a run is under review.</p>`;
     if (out) h += `<p class="k">Ranked play needs a free account. <button class="linkbtn" data-a="to-join">sign up</button></p>`;
     return h;
   }

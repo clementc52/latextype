@@ -80,3 +80,17 @@ NODE_PATH=/path/to/a/folder/node_modules node server/test/server_unit.js
 python3 -m http.server 8766 &   # from the repository root
 NODE_PATH=/path/to/a/folder/node_modules node server/test/t30_accounts.js
 ```
+
+## Fair play (fair-1)
+
+- `tape.js` records, for rated answers only, the edits in the answer box, the time between key presses and how long keys are held. The record goes with the answer; `_shared/fairplay.js` checks it after the reply is sent, so play is not slowed.
+- Three layers: the edits must replay to exactly the submitted answer within the time the server measured; pasted, scripted, automated or impossibly fast input is marked; and the rhythm of a whole run is tested (people slow down for some key pairs, a script that draws delays at random does not).
+- A run that fails is **held**, not punished: it raises no rating until a person clears it. A held run that lowers a rating counts at once. In multiplayer the other players are rated as if the held player had not been there.
+- Review: accounts in `public.staff` get a "fair play review" button on their profile. Clearing applies the result; confirming leaves it out; closing an account stops rated play and gives opponents back what they lost to it in the last 30 days. Every held run and closed account can be appealed once.
+- One rated account per mailbox (stored as a hash); throwaway mail domains cannot play rated (`server/data/disposable_domains.txt`, CC0, from the npm package disposable-email-domains-js).
+- Limits are the row `fairplay` in `public.integrity_params`. They are not in this repository. Without that row nothing is judged.
+- Typing records: last 4 runs per player, at most 14 days, longer only while a case is open. They are in the player's data export.
+- What this cannot do: tell who is sitting at the keyboard, or whether someone copies by hand from a tool that reads the formula. The bank of expressions is public, so a script can look up a source from its drawing; the checks are on how the answer is typed. A script written to imitate a person's key-pair rhythm can pass.
+- Deploy order: migration, page, then the function (an old page is asked to reload).
+- Tests: `server/test/fair_unit.js` (attacks against the real handlers on a local Postgres, simulated people), `server/test/t37_fairplay.js` (real Chrome, emulated backend).
+- Bot check in the browser: `vendor/botd` (BotD 2.0.0, MIT, unmodified; its usage ping is switched off).

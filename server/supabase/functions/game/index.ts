@@ -12,6 +12,7 @@ import '../_shared/game/rated.js';
 import '../_shared/game/canon.js';
 import '../_shared/game/eqv.js';
 import '../_shared/game/mp.js';
+import '../_shared/fairplay.js';
 import '../_shared/mp_handlers.js';
 import '../_shared/handlers.js';
 import V from '../_shared/game/verified.json' with { type: 'json' };
@@ -30,6 +31,7 @@ const H = g.GameHandlers.make({
   deleteUser: async (id: string) => { const { error } = await admin.auth.admin.deleteUser(id); if (error) throw error; },
   game: { TCR: g.TCR, TCR3: g.TCR3, Rated: g.Rated, Eqv: g.Eqv, TexCanon: g.TexCanon, MP: g.MPRules, katex, verified: new Set(V.verified) },
   random: () => crypto.randomUUID(),
+  defer: (p: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(p),
   adminKey: Deno.env.get('ADMIN_KEY') || null,
 });
 const cors = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info',
