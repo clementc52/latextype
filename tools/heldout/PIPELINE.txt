@@ -1,0 +1,20 @@
+# Labelling pipeline freeze 2026-12-17T23:57:47Z
+50b67106d7de29443b221b4ea9b41fbc9f97973ce23e6934b4258188f40228fc  tools/gen2.py
+7cd46b804840039817065b1bc51704c3be38cd547e5011cdb648de65c3fafbd1  tools/gencases.py
+15bcf122abb314c52324a9344c801a6edf1c078f61594d60740ab2225db07335  tools/select.py
+9ef353cc155631d58c6ad278840037878281432ef4e071188dc96d554d197faf  tools/label.py
+0f0369b2829cb44f23067baf7f5b6f8df185c11a70ed3e33970dc89c3170e858  tools/eval.cjs
+dc2fbfd6e68bc21a70674577c9eb6317c4e3db989aad26d520efe7a7e146dec6  tools/cert.cjs
+5469a7be9146ea6500f50ae6e5e1fbe3d194e392a5fb6174f67ce16b8d68625c  tools/metrics.py
+c45ad3f81fa5403d4dccf57732a94ebc4ce8040790a2b2ad70d87b0d8f10fd31  tools/canonhash.cjs
+223a137a7338ab4481186df874e701201cfb425e4545bfe50950a90441728eef  tools/fields.py
+a90b20a52f778e7a73ebe224ab93aff54b29d78ca7b2bf566bb157678c1d3765  tools/extract_heldout.py
+c45492d8bc44d626548bc5346e48f449df491edff43848c554d92ed683fa7828  tools/collect.py
+d18f3e4f780fbfcf5e5c12270569be8d48ce4f482c2e4ceb02d6e3c9c7fbf713  oracle/oracle.py
+84596548345f39f5596d07b042df055fdff19935348984c660babe5adeadfb18  oracle/dvi.py
+560194221bb32a9d2deda9348dd7b28f19522f63afd3767dbbd81aef729565ff  oracle/fmt/orc.fmt
+a2f7015b194e988bb85677a2b160ff29a222ec732c927316e811a9ed85573cb7  /home/user/scripts/texextract.py
+TeX 3.141592653 (TeX Live 2023/Debian)
+pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian)
+9f33a426cfe490e1f7ab01fa8b670ea9ef23b685dcf7edb5d1359ff7e8327631  tools/collect.py
+# collect.py revised 00:25Z: deficit-weighted turns per round
